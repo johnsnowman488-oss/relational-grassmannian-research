@@ -100,3 +100,16 @@ def test_lazy_eligibility_stream_is_identical_to_materialised_values():
     streamed = dict(runtime.eligibility.iter_values(prediction_cutoff_tick=5))
     assert list(streamed.items()) == sorted(materialised.items())
     assert streamed == materialised
+
+
+def test_lazy_temporal_credit_does_not_materialise_eligibility_mapping():
+    runtime = LearningRuntime(eligibility_capacity=16, temporal_credit_mode="lazy")
+    runtime.observe_eligibility(_event(1, 0))
+    runtime.eligibility.advance(1)
+
+    def forbidden_materialisation(**_kwargs):
+        raise AssertionError("lazy temporal-credit path materialised an eligibility mapping")
+
+    runtime.eligibility.values = forbidden_materialisation
+    runtime.observe_temporal_error(0.5, tick=1, learn=True)
+    assert runtime.temporal_credit.weights
