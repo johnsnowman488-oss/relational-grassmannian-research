@@ -1,0 +1,128 @@
+# Task 11 Runtime Profiling and Requalification Protocol — v1
+
+**Protocol ID:** HLG-BABI-TASK11-RUNTIME-PROFILING-v1  
+**Status:** design/profiling protocol; no optimization or requalification pass claimed  
+**Baseline commit:** `21756a82a619e58b7573d3576f7bff2815b9de3f`  
+**Failed Wave 1 run:** `46141751130`  
+**Native dependency commit:** `48228f8c326c0e8546855eb898d374453d705b77`  
+**Per-unit scientific wall limit:** **3,600 seconds (unchanged)**
+
+## 1. Purpose and decision
+
+The two Task 11 full-learning Wave 1 units exceeded the frozen one-hour unit ceiling. The measured runtimes were approximately 6,649.9 s (HLA) and 6,717.6 s (HLB). Their peak Python allocations, worker RSS and checkpoint sizes remained below their respective ceilings. The no-learning controls completed in approximately 116.6 s (HLA) and 127.1 s (HLB).
+
+The immediate task is to localise runtime cost and determine whether an incremental or lazy temporal-credit implementation materially reduces it without changing learning semantics or lifecycle guarantees. This protocol does not authorise raising the wall limit, relaxing resource ceilings, changing Task 11's frozen scientific questions, or starting the remaining 116 campaign units.
+
+## 2. Immutable evidence and controls
+
+Preserve the original Wave 1 run, job logs, all four unit artifacts, input manifest and pinned native runtime artifacts exactly as recorded. Do not rerun the failed unit keys and do not overwrite artifacts.
+
+Baseline facts to retain:
+- HLA full learning: 6,649.9 s; peak Python allocation 591.3 MB; peak worker RSS 1,251.2 MB; checkpoint 101.8 MB.
+- HLB full learning: 6,717.6 s; peak Python allocation 648.2 MB; peak worker RSS 1,347.3 MB; checkpoint 110.2 MB.
+- HLA no learning: 116.6 s.
+- HLB no learning: 127.1 s.
+- Full-learning warm-start phase was approximately 4,290 s and online adaptation approximately 1,900 s. Treat these as phase-level reported measurements; they do not identify the cost centres below.
+- The one-hour unit ceiling is scientific protocol, not the GitHub Actions job timeout.
+
+All comparisons must use the same frozen input stories, event/query order, seeds, phase boundaries, worker allocation, native source commit, compiler/build configuration and environment. HLA and HLB must remain paired. Profiling overhead must be measured and reported; use an uninstrumented wall-clock control in the same environment.
+
+## 3. Required component measurements
+
+Collect independent inclusive and exclusive wall-clock durations, call counts, work counts and normalised costs (per story, event, query and eligibility entry where meaningful) for:
+
+1. **Eligibility scans:** `EligibilityLedger.values`, channel selection/index traversal, cutoff filtering, effective-decay evaluation, sorting/materialisation and any repeated reads of the same eligibility state.
+2. **Temporal-credit updates:** `TemporalCreditLearner.update`, number of eligibility traces consumed, parameter/weight updates, allocations and time spent outside the ledger scan.
+3. **Native checkpoints:** native `checkpoint` and `restore` calls separately; Python wrapper/deep-copy/serialization overhead separately; checkpoint bytes and restore validation time.
+4. **Prediction journaling:** issue/score/status mutations, journal append, transaction delta logging, snapshot/restore and replay/reconstruction time; count records by kind.
+5. **HLB relation lookup:** subject/type index selection, candidate count, cutoff/context/time filtering, witness composition and result materialisation; report store occupancy and query selectivity. Keep HLA's corresponding readout/current-evidence path as a paired comparison, not as a fabricated relation-store cost.
+
+Also report total phase duration, CPU time where available, peak Python allocation, process RSS, checkpoint size, number of native calls, and profiling overhead. Use deterministic profiling for call attribution plus low-overhead explicit timers/counters for the five required paths. Do not infer a hotspot from aggregate duration alone.
+
+## 4. Experimental sequence
+
+### P0 — instrumentation validity
+- Add opt-in profiling with no effect on default execution.
+- Unit-test counters/timers, nested-span accounting, disabled-mode behaviour and deterministic output schema.
+- Verify instrumented and uninstrumented runs produce identical predictions, learning state, journal content, HLB records, witnesses and final fingerprints.
+- Quantify instrumentation overhead on a bounded fixed workload.
+
+### P1 — baseline component profile
+- Profile the existing implementation on a fixed, representative Task 11 workload using both HLA and HLB.
+- Include full-learning and no-learning controls.
+- Report each of the five components separately, plus unattributed remainder.
+- Repeat a bounded profile enough to report run-to-run variability; do not launch the 120-unit campaign.
+- If component instrumentation cannot run within the diagnostic job envelope, split profiling into deterministic fixed-size segments and sum them; do not increase the scientific per-unit ceiling.
+
+### P2 — temporal-credit candidate
+- Keep the current implementation as the reference oracle.
+- Implement one candidate at a time: either incremental channel aggregates/indexed active sets or lazy event-driven materialisation. Do not combine several optimisations before attribution.
+- Preserve event identity, channel membership, cutoff semantics, minimum-magnitude filtering, decay convention, deterministic iteration/tie ordering, capacity behaviour and all observable outputs.
+- Candidate state must be reconstructible from the immutable eligibility journal and must not change source evidence.
+- Compare exact eligibility values and temporal-credit parameter states after every event/tick, not only final aggregate scores.
+
+### P3 — lifecycle equivalence
+For both HLA and HLB, test:
+- begin/commit/rollback around inserts, advances, expiry and resets;
+- rollback after a mixed sequence of eligibility ingestion and temporal-credit updates;
+- checkpoint, restore into a fresh runtime, then continue with identical events;
+- restore followed by rollback and deterministic replay;
+- failed transaction and exception paths;
+- empty channels, multiple channels, cutoff boundaries, minimum-magnitude boundary, capacity boundary and long sparse histories.
+
+Acceptance requires exact equality for discrete state, keys, journal ordering, fingerprints and predictions. Floating-point temporal-credit arrays must be bitwise equal where the operation order is preserved; if a proposed algorithm necessarily changes summation order, it must be separately assessed against a frozen numerical tolerance and must not be called exact equivalence. No tolerance may be introduced merely to hide a semantic change.
+
+### P4 — component and end-to-end comparison
+- Compare reference and candidate component timings under identical workloads.
+- Compare full-learning end-to-end wall time for HLA and HLB separately.
+- Report memory, checkpoint bytes, restore latency and HLB store lookup scaling.
+- Attribute speedup to measured components; retain negative or neutral results.
+
+## 5. Acceptance gates before requalification
+
+All gates are conjunctive:
+
+1. **Correctness:** targeted tests pass; no source/evaluator leakage; no change to frozen task semantics.
+2. **Exact lifecycle:** rollback, checkpoint/restore, continued execution and replay meet the equivalence requirements in P3.
+3. **Architecture parity:** HLA and HLB use the same learner semantics and event sequence; HLB-specific store behaviour remains independently tested.
+4. **Performance:** an uninstrumented, representative full-learning unit completes in less than 3,600 s with a documented safety margin. The proposed preflight target is at most 2,880 s (48 minutes) to leave 20% headroom; the hard acceptance ceiling remains 3,600 s.
+5. **Resource:** all original memory, checkpoint, determinism and integrity ceilings remain unchanged and pass.
+6. **Evidence:** source commit, protocol/config hashes, environment, native binary hash, raw profiles, logs, outputs and artifact hashes are preserved.
+
+A candidate that only passes under instrumentation, only passes one architecture, or reaches 3,600 s without headroom does not qualify.
+
+## 6. Requalification identity and failed-attempt policy
+
+Wave 1 run `46141751130` and its four unit keys remain failed historical attempts. They are not retried, overwritten, deleted, or counted as successful requalification.
+
+After P0–P4 pass, create a new protocol version (for example, `HLG-BABI-TASK11-LEARNING-CAMPAIGN-v1.2`) with:
+- a new protocol/config fingerprint;
+- a new source commit and implementation fingerprint;
+- separately identified requalification units/attempts and new run IDs;
+- an explicit lineage link to Wave 1 and a change log explaining the implementation correction;
+- the same 3,600-second per-unit scientific limit and all other frozen ceilings unless a separate, evidence-backed protocol amendment is reviewed and approved.
+
+The requalification path must first execute only the explicitly authorised resource-qualification subset. It must not automatically unlock the remaining 116 units. Passing requalification is a gate to a separate continuation decision, not authorisation to launch the full campaign.
+
+## 7. Stop conditions
+
+Stop and preserve evidence if:
+- instrumented and uninstrumented execution diverge in any prediction, journal, witness, state fingerprint or rollback result;
+- reference and candidate temporal-credit state diverge unexpectedly;
+- source evidence is modified or evaluator labels cross the learner boundary;
+- a unit exceeds 3,600 s;
+- HLA/HLB event order, seeds, partitions, runtime pin or learner semantics cease to be paired;
+- a resource ceiling is exceeded.
+
+No threshold relaxation, hidden retry, same-key rerun, artifact replacement, or post-result protocol tuning is permitted.
+
+## 8. Required outputs
+
+- Profiling schema and instrumentation tests.
+- Baseline HLA/HLB profiles with all five component measurements and unattributed remainder.
+- Reference-versus-candidate semantic equivalence report.
+- Exact rollback/checkpoint/restore test report.
+- Component and end-to-end resource comparison.
+- Requalification decision record: `NOT READY`, `READY FOR RESOURCE QUALIFICATION`, or `BLOCKED`, with evidence references.
+
+**Current decision: BLOCKED / NOT READY.** The five component-level measurements and candidate lifecycle-equivalence results do not yet exist. No requalification campaign is authorised by this protocol.
