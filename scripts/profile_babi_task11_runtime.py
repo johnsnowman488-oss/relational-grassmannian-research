@@ -141,8 +141,8 @@ def _pass(architecture, stories, validation_queries, native_library, gfe, *, pro
             )
             prediction_rows.append({
                 "query_id": query.query_id,
-                "status": decision.prediction.status,
-                "abstention_reason": decision.prediction.abstention_reason,
+                "abstained": decision.prediction.abstained,
+                "abstention_reason": decision.prediction.reason,
                 "answer_present": decision.prediction.answer is not None,
             })
         phase_seconds["validation_prediction"] = time.perf_counter() - started
