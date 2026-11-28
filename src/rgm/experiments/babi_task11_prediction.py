@@ -264,7 +264,7 @@ def predict_task11_from_observed_state(
             tuple(event.event_id for event in grounded),
         )
     return Task11AnswerDecision(
-        Prediction(state.value, tuple(event.event_id for event in grounded), False),
+        Prediction(state.value, state.witness_event_ids, False),
         None, state_fingerprint, tuple(event.event_id for event in grounded),
     )
 
