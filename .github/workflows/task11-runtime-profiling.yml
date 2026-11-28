@@ -140,6 +140,8 @@ jobs:
             --native-library native/libgfe_core.so \
             --python-abi-path vendor/aberconics-framework/code/python \
             --architecture ${{ matrix.architecture }} \
+            --warm-sample 128 \
+            --online-sample 32 \
             --output artifacts/task11-runtime-profile/${{ matrix.architecture }}-profile.json
       - name: Upload immutable component profile
         if: always()
