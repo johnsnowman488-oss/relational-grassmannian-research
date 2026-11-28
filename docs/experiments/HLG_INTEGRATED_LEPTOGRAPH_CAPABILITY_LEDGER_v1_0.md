@@ -207,18 +207,37 @@ The lazy implementation is accepted as an exactness-tested candidate path, not a
 
 A new requalification path may be considered only after that optimisation (or another measured improvement) passes targeted tests, full CI, resource preflight and a new versioned protocol with fresh run keys. No original Wave 1 key may be reused. The profile artifacts are currently retained by GitHub Actions subject to the repository's maximum retention (90 days); their IDs, internal hashes and ZIP hashes above are recorded here.
 
+### 8.2 Resource-relaxed architecture feasibility — direction accepted
+
+The research decision is now to establish Task 11 architecture/task-solving capability before requiring the one-hour runtime target. The original frozen v1.1 campaign and its 3,600-second limit remain historically authoritative for their own run keys; they are not edited or retried. The NO-GO above applies specifically to **one-hour requalification**, not to a separately versioned architecture-feasibility experiment.
+
+A new companion protocol has been drafted: [Task 11 Architecture Feasibility Protocol v1.0](HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md).
+
+The feasibility track uses a 9,000-second (150-minute) operational stop per unit, leaving up to 30 minutes within the existing 180-minute workflow timeout for setup, diagnostics and evidence upload. Runtime above 3,600 seconds is reported but is not a feasibility failure. Existing memory, checkpoint, store-capacity, evidence-integrity and label-firewall limits remain unchanged. This is a bounded feasibility allowance, not an unrestricted run and not a scaling claim.
+
+The first pilot is four fresh unit identities (HLA/HLB × full_learning/no_learning) under new feasibility seed 953110. It is not part of the frozen 120-unit matrix. The primary question is whether the common architecture can answer Task 11 from source-grounded story-local state and valid witnesses, while learned temporal predictions are measured separately. The existing strict baseline comparator remains independent; no baseline fallback is permitted. The primary validation threshold remains exact match 1.000, witness recall 1.000, false-witness rate 0 and full answerable-query coverage. No threshold is relaxed.
+
+The pilot is **not authorised to launch yet**. Contract design, leakage audit, targeted lifecycle tests, full CI, bounded resource preflight, manifest and fresh run identities must all pass first. No further temporal-credit optimisation is required before this feasibility test; defer performance optimisation to the generalisation/scaling stages, where the architecture's demonstrated capability can serve as the reference.
+
+This change separates the questions:
+- **Feasibility now:** can the architecture solve the frozen Task 11 validation problem?
+- **Generalisation next:** does the same shared mechanism transfer to unseen entities, compositions and Tasks 14/19, and retain capabilities over continued learning?
+- **Scaling later:** what optimisations are required to recover the one-hour target and scale to larger workloads?
+
+The new feasibility protocol does not rewrite the original v1.1 protocol, validate cross-task learning, authorise the remaining 116 units, open official test labels or generate the confirmatory challenge.
+
 ## 9. Programme sequence and gates
 
 | Phase | Work | Exit condition |
 |---|---|---|
 | P0 | Freeze this capability ledger and maintain H0/H1 evidence boundaries | Capability owners and promotion criteria reviewed |
 | P1 | Complete runtime profiling and eager/lazy exactness tests | Targeted tests + full CI pass; immutable artifacts |
-| P2 | Resource preflight and separately versioned Task 11 requalification decision | Predicted/observed full-unit runtime margin under 3,600 s |
-| P3 | Review Task 11 observation/state/prediction contract | Versioned contract with independent tests; no leakage |
-| P4 | Complete Task 11 only after new protocol authorization | All resource/integrity and scientific gates pass |
-| P5 | Cross-task capability validation with Tasks 3/5, 14 and 19 | Reused core mechanisms, no hidden task-specific solver |
-| P6 | Continual learning and transfer sequence | Retention, adaptation cost and interference measured |
-| P7 | Sealed generated challenge and broader generalisation | Frozen candidate, sealed labels, integrity/resource acceptance |
+| P2 | Task 11 architecture-feasibility contract, tests and bounded pilot (separate v1.0 protocol) | Lane A task-solving criteria pass; Lane B learning results separately reported |
+| P3 | Generalisation across unseen structures and Tasks 14/19 | Shared mechanisms transfer under independent frozen tests |
+| P4 | Continual learning and capability retention | Retention, adaptation cost and interference measured |
+| P5 | Scaling qualification | One-hour target and larger workload/resource margins demonstrated |
+| P6 | Sealed generated challenge and broader generalisation | Frozen candidate, sealed labels, integrity/resource acceptance |
+
 
 No later phase is automatically authorised by completion of an earlier phase. Frozen Task 3/5 evidence remains unchanged and is used as a reference, not rewritten.
 
