@@ -35,11 +35,11 @@ def _pair_step(eager, lazy, tick):
 
     eager.advance_temporal(tick)
     lazy.advance_temporal(tick)
-    assert eager.snapshot() == lazy.snapshot()
+    assert _model_snapshot(eager) == _model_snapshot(lazy)
 
     eager.observe_temporal_error(0.125 * tick, tick=tick, learn=True)
     lazy.observe_temporal_error(0.125 * tick, tick=tick, learn=True)
-    assert eager.snapshot() == lazy.snapshot()
+    assert _model_snapshot(eager) == _model_snapshot(lazy)
 
 
 def test_lazy_temporal_credit_matches_eager_after_every_event():
