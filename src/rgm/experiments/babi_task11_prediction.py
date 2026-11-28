@@ -263,8 +263,20 @@ def predict_task11_from_observed_state(
             Prediction(None, (), True, state.reason), None, state_fingerprint,
             tuple(event.event_id for event in grounded),
         )
+    binding_by_event = {row.event_id: row for row in grounding.bindings}
+    witness_ids = set(state.witness_event_ids)
+    # A pronoun location update needs both the observed movement and its
+    # explicit-name antecedent to make the entity attribution auditable.
+    for event_id in state.witness_event_ids:
+        binding = binding_by_event.get(event_id)
+        if binding is not None and binding.target_kind == "weak_coreference":
+            witness_ids.add(binding.antecedent_event_id)
+    source_order = {event.event_id: index for index, event in enumerate(visible)}
+    ordered_witnesses = tuple(sorted(
+        witness_ids, key=lambda event_id: source_order[event_id],
+    ))
     return Task11AnswerDecision(
-        Prediction(state.value, state.witness_event_ids, False),
+        Prediction(state.value, ordered_witnesses, False),
         None, state_fingerprint, tuple(event.event_id for event in grounded),
     )
 
