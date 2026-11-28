@@ -68,6 +68,30 @@ def _write_json(path: Path, value) -> str:
     return _sha_file(path)
 
 
+def _sha_ids(values) -> str:
+    return sha256("\\n".join(values).encode()).hexdigest()
+
+
+def _validate_phase(stories, expected: dict, name: str) -> None:
+    story_ids = [story.story_id for story in stories]
+    query_ids = [query.query_id for story in stories for query in story.queries]
+    event_ids = [event.event_id for story in stories for event in story.events]
+    observed = {
+        "story_ids": story_ids,
+        "query_ids": query_ids,
+        "event_ids": event_ids,
+        "story_count": len(story_ids),
+        "query_count": len(query_ids),
+        "event_count": len(event_ids),
+        "story_ids_sha256": _sha_ids(story_ids),
+        "query_ids_sha256": _sha_ids(query_ids),
+        "event_ids_sha256": _sha_ids(event_ids),
+    }
+    for field, value in observed.items():
+        if expected.get(field) != value:
+            raise ValueError(f"Wave 2 {name} phase {field} differs from frozen manifest")
+
+
 def _phase_stories(stories, ids):
     by_id = {story.story_id: story for story in stories}
     if len(by_id) != len(stories):
@@ -204,6 +228,15 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
         raise ValueError("compiled native library hash differs from Wave 2 manifest")
     if manifest["source"]["official_test_member_loaded"] is not False:
         raise ValueError("manifest does not preserve the official-test boundary")
+    expected_runtime = {
+        "soe_feature_dims": list(FEATURE_DIMS),
+        "soe_dt": SOE_DT,
+        "top_down_gain": TOP_DOWN_GAIN,
+        "hlb_model_relation_capacity": HLB_CAPACITY,
+        "eligibility_capacity": ELIGIBILITY_CAPACITY,
+    }
+    if manifest.get("runtime") != expected_runtime:
+        raise ValueError("runtime constants differ from frozen Wave 2 manifest")
     if manifest["evaluator_policy"]["learner_labels_loaded"] != 0:
         raise ValueError("manifest permits learner labels")
 
