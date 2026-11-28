@@ -188,10 +188,13 @@ def _label(query_id: str, payload: str, source_ref: str) -> GoldLabel:
     return GoldLabel(query_id, answer, support_ids, source_ref)
 
 
-def parse_task11(path: Path, *, split: str, include_labels: bool = True):
+def parse_task11(path: Path, *, split: str, include_labels: bool = True,\n                 label_query_ids: set[str] | frozenset[str] | None = None):
     """Parse singular coreference and location-state questions for Task 11."""
     stories: dict[int, dict[str, list]] = {}
     labels: list[GoldLabel] = []
+    selected_label_ids = None if label_query_ids is None else set(label_query_ids)
+    if selected_label_ids is not None and not include_labels:
+        raise ValueError("label_query_ids requires include_labels=True")
     move_pattern = re.compile(
         r"(?:(?:After that|Afterwards|Following that|Then)\s+)?"
         r"(?P<mention>[A-Za-z]+)\s+"
@@ -216,7 +219,7 @@ def parse_task11(path: Path, *, split: str, include_labels: bool = True):
                 event_id, 11, line_no, source_ref, entity=entity
             )
             state["queries"].append(query)
-            if include_labels:
+            if include_labels and (selected_label_ids is None or event_id in selected_label_ids):
                 labels.append(_label(event_id, payload, source_ref))
             continue
 
@@ -237,6 +240,10 @@ def parse_task11(path: Path, *, split: str, include_labels: bool = True):
         ExpansionStory(v["id"], 11, tuple(v["events"]), tuple(v["queries"]))
         for _, v in sorted(stories.items())
     ]
+    if selected_label_ids is not None:
+        selected = {label.query_id for label in labels}
+        if selected != selected_label_ids:
+            raise ValueError("requested Task 11 evaluator query IDs do not exactly match source labels")
     return result, labels
 
 
@@ -488,7 +495,7 @@ def parse_expansion_source(path: Path, *, task_id: int, split: str,
         parser = adapters[task_id]
     except KeyError as exc:
         raise ValueError(f"no expansion adapter for Task {task_id}") from exc
-    return parser(path, split=split, include_labels=include_labels)
+    if task_id == 11:\n        return parser(path, split=split, include_labels=include_labels,\n                       label_query_ids=label_query_ids)\n    if label_query_ids is not None:\n        raise ValueError("selective evaluator-label materialization is supported only for Task 11")\n    return parser(path, split=split, include_labels=include_labels)
 
 
 def predict_task11(story: ExpansionStory, query: ExpansionQuery) -> Prediction:
