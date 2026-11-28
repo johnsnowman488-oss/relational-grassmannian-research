@@ -325,6 +325,7 @@ class PredictionJournal:
                 raise RuntimeError(f"unknown prediction transaction change: {kind}")
         self._transaction_log = None
 
+    @profiled_method("prediction_journal_checkpoint")
     def snapshot(self) -> dict:
         return {
             "predictions": [
@@ -334,6 +335,7 @@ class PredictionJournal:
             "scores": [s.__dict__ for _, s in sorted(self._scores.items())],
         }
 
+    @profiled_method("prediction_journal_restore")
     def restore(self, state: Mapping) -> None:
         predictions = {}
         for item in state.get("predictions", ()):
@@ -1474,6 +1476,7 @@ class LearningRuntime:
         if learn and "task_outcome_learner" in routed:
             self.task_outcomes.observe_error(task_key, target)
 
+    @profiled_method("learning_transaction_checkpoint")
     def transaction_checkpoint(self) -> dict[str, Any]:
         """Capture rollback-scoped state without copying append-only histories."""
         self.predictions.begin_transaction()
@@ -1516,6 +1519,7 @@ class LearningRuntime:
         self.last_signals = state["last_signals"]
         self._last_issue_context = deepcopy(state["last_issue_context"])
 
+    @profiled_method("learning_checkpoint")
     def snapshot(self) -> dict:
         return {
             "schema": "h1-learning-runtime-v1",
@@ -1536,6 +1540,7 @@ class LearningRuntime:
             "integrity_failures": list(self.last_signals.integrity_failures),
         }
 
+    @profiled_method("learning_restore")
     def restore(self, state: Mapping, *, preserve_observations: bool = False) -> None:
         if state.get("schema") != "h1-learning-runtime-v1":
             raise ValueError("learning runtime checkpoint schema mismatch")
