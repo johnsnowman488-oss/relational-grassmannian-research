@@ -101,13 +101,15 @@ def _restore(runtime, checkpoint):
             "director_restore_seconds": director_seconds}
 
 
-def _pass(architecture, stories, validation_queries, native_library, gfe, *, profiled):
+def _pass(architecture, stories, validation_queries, native_library, gfe, *, profiled,
+          temporal_credit_mode="eager"):
     profiler = RuntimeProfiler() if profiled else None
     adapter = _adapter(architecture, native_library, gfe)
     runtime = BabiExpansionRuntime(
         adapter, capacity=HLB_CAPACITY, learning_enabled=True,
         enabled_channels=frozenset(ErrorChannel),
         eligibility_capacity=ELIGIBILITY_CAPACITY, profiler=profiler,
+        temporal_credit_mode=temporal_credit_mode,
     )
     phase_seconds = {"warm_start": 0.0, "online_adaptation": 0.0,
                      "validation_prediction": 0.0}
@@ -211,18 +213,26 @@ def run(source_root: Path, manifest_path: Path, native_path: Path,
         raise ValueError("Task 11 validation query sample is incomplete")
 
     native_library = gfe_ctypes.load_gfe_library()
-    plain = _pass(architecture, (warm, online), validation_pairs,
-                  native_library, gfe_ctypes, profiled=False)
-    profiled = _pass(architecture, (warm, online), validation_pairs,
-                     native_library, gfe_ctypes, profiled=True)
-    if plain["checkpoint_fingerprint"] != profiled["checkpoint_fingerprint"]:
-        raise AssertionError("profiling changed checkpoint state")
-    if plain["model_fingerprint"] != profiled["model_fingerprint"]:
-        raise AssertionError("profiling changed model fingerprint")
-    if plain["final_learning_state_fingerprint"] != profiled["final_learning_state_fingerprint"]:
-        raise AssertionError("profiling changed final learning state")
-    if plain["prediction_fingerprint"] != profiled["prediction_fingerprint"]:
-        raise AssertionError("profiling changed predictions")
+    eager_reference = _pass(
+        architecture, (warm, online), validation_pairs, native_library, gfe_ctypes,
+        profiled=False, temporal_credit_mode="eager",
+    )
+    plain = _pass(
+        architecture, (warm, online), validation_pairs, native_library, gfe_ctypes,
+        profiled=False, temporal_credit_mode="lazy",
+    )
+    profiled = _pass(
+        architecture, (warm, online), validation_pairs, native_library, gfe_ctypes,
+        profiled=True, temporal_credit_mode="lazy",
+    )
+    for candidate_name, candidate in (("lazy uninstrumented", plain),
+                                      ("lazy instrumented", profiled)):
+        for field in ("checkpoint_fingerprint", "model_fingerprint",
+                      "final_learning_state_fingerprint", "prediction_fingerprint"):
+            if eager_reference[field] != candidate[field]:
+                raise AssertionError(
+                    f"lazy temporal-credit candidate changed {field} ({candidate_name})"
+                )
 
     report = {
         "schema": "HLG-BABI-TASK11-BOUNDED-RUNTIME-PROFILE-v1",
@@ -242,8 +252,14 @@ def run(source_root: Path, manifest_path: Path, native_path: Path,
         "labels_loaded": 0,
         "official_test_queries_loaded": 0,
         "confirmatory_labels_loaded": 0,
+        "temporal_credit_candidate": "lazy",
+        "eager_reference": eager_reference,
         "uninstrumented": plain,
         "instrumented": profiled,
+        "lazy_candidate_speedup_vs_eager": (
+            eager_reference["elapsed_seconds"] / plain["elapsed_seconds"]
+            if plain["elapsed_seconds"] > 0 else None
+        ),
         "instrumentation_overhead_seconds": profiled["elapsed_seconds"] - plain["elapsed_seconds"],
         "instrumentation_overhead_fraction": (
             profiled["elapsed_seconds"] / plain["elapsed_seconds"] - 1.0
@@ -276,7 +292,7 @@ def main() -> int:
                  args.python_abi_path, args.architecture, args.output,
                  args.warm_sample, args.online_sample)
     print(json.dumps({key: value for key, value in report.items()
-                      if key not in {"uninstrumented", "instrumented"}}
+                      if key not in {"eager_reference", "uninstrumented", "instrumented"}}
                      | {"component_names": sorted(
                          report["instrumented"]["runtime_profile"]["components"]
                      )}, indent=2, sort_keys=True))
