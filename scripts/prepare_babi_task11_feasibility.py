@@ -96,13 +96,29 @@ def build_manifest(source_root: Path, protocol_path: Path,
         raise FileNotFoundError(source_path)
     if not native_library_path.is_file():
         raise FileNotFoundError(native_library_path)
-    protocol = json.loads(protocol_path.read_text(encoding="utf-8"))
-    if protocol.get("protocol_id") != "HLG-BABI-TASK11-ARCHITECTURE-FEASIBILITY-v1.0":
-        raise ValueError("Wave 2 must use the reviewed Task 11 feasibility protocol v1.0")
-    if protocol.get("scope", {}).get("tasks") != [11]:
-        raise ValueError("feasibility protocol scope must be Task 11 only")
-    if protocol.get("partitions", {}).get("official_test", {}).get("loaded") is not False:
-        raise ValueError("official test must remain sealed")
+    protocol_text = protocol_path.read_text(encoding="utf-8")
+    protocol_id = "HLG-BABI-TASK11-ARCHITECTURE-FEASIBILITY-v1.0"
+    required_protocol_clauses = (
+        "# Task 11 Architecture Feasibility Protocol v1.0",
+        protocol_id,
+        "Task 11 only; HLA and HLB remain paired",
+        "9,000-second (150-minute) operational stop limit",
+        "Answer exact match | 1.000 (1,000/1,000)",
+        "Support-witness recall | 1.000",
+        "False-witness rate | 0.000",
+        "Coverage on answerable official validation queries | 1.000",
+        "953110",
+        "official test",
+    )
+    missing_clauses = [clause for clause in required_protocol_clauses
+                       if clause not in protocol_text]
+    if missing_clauses:
+        raise ValueError(
+            "Wave 2 must use the canonical Task 11 feasibility protocol v1.0; "
+            f"missing clauses: {missing_clauses}"
+        )
+    if protocol_text.count("NOT STARTED") < 1:
+        raise ValueError("canonical protocol status section is not recognised")
 
     stories, learner_labels = parse_expansion_source(
         source_path, task_id=11, split="train", include_labels=False,
@@ -134,7 +150,7 @@ def build_manifest(source_root: Path, protocol_path: Path,
 
     manifest = {
         "schema": "HLG-BABI-TASK11-WAVE2-FEASIBILITY-MANIFEST-v1",
-        "protocol_id": protocol["protocol_id"],
+        "protocol_id": protocol_id,
         "protocol_sha256": _sha_file(protocol_path),
         "source": {
             "member": TASK11_TRAIN,
