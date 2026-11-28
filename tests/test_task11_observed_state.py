@@ -8,6 +8,7 @@ from rgm.experiments.babi_expansion_adapters import (
 from rgm.experiments.babi_task11_prediction import (
     predict_task11_from_observed_state, predict_task11_from_learned_state,
 )
+from rgm.leptograph.m4.observations import MentionObservation
 
 
 def _story():
