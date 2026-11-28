@@ -14,6 +14,8 @@ import hashlib
 import json
 import math
 
+from rgm.leptograph.m4.runtime_profile import profiled_method
+
 import numpy as np
 
 
@@ -134,11 +136,13 @@ class PredictionScore:
 class PredictionJournal:
     """Append-only forecast journal with post-cutoff target eligibility."""
     def __init__(self) -> None:
+        self.profiler = None
         self._predictions: dict[str, Prediction] = {}
         self._scores: dict[str, PredictionScore] = {}
         self._active_by_target: dict[tuple[str, str], str] = {}
         self._transaction_log: list[tuple] | None = None
 
+    @profiled_method("prediction_journaling")
     def issue(self, prediction: Prediction) -> None:
         if prediction.status is not PredictionStatus.ISSUED:
             raise ValueError("new predictions must start in ISSUED state")
@@ -151,6 +155,7 @@ class PredictionJournal:
         self._predictions[prediction.prediction_id] = prediction
         self._active_by_target[target_key] = prediction.prediction_id
 
+    @profiled_method("prediction_journaling")
     def score(self, prediction_id: str, target: TargetObservation,
               schema: TargetSchema, *, evaluated_tick: int) -> PredictionScore:
         prediction = self._predictions[prediction_id]
@@ -445,6 +450,7 @@ class EligibilityLedger:
         self._last_tick = -1
         self._transaction_log: dict | None = None
         self._transaction_tick: int | None = None
+        self.profiler = None
 
     def _record_before_change(self, key):
         if self._transaction_log is not None and key not in self._transaction_log:
@@ -521,17 +527,24 @@ class EligibilityLedger:
 
     def values(self, *, prediction_cutoff_tick: int,
                channels: Iterable[str] | None = None) -> dict[tuple[str, str, str], float]:
+        started = __import__("time").perf_counter() if self.profiler is not None else 0.0
         if channels is None:
             keys = self._states.keys()
+            scanned = len(self._states)
         else:
             selected = set(str(channel) for channel in channels)
             keys = set().union(*(self._channel_index.get(channel, set()) for channel in selected)) if selected else set()
-        return {
+            scanned = len(keys)
+        result = {
             key: value for key in sorted(keys)
             if (state := self._states.get(key)) is not None
             and state.event.observed_tick <= prediction_cutoff_tick
             and abs(value := self._effective_value(state)) > self.minimum_magnitude
         }
+        if self.profiler is not None:
+            self.profiler.record("eligibility_scans", __import__("time").perf_counter() - started,
+                                 entries_scanned=scanned, entries_returned=len(result))
+        return result
 
     def expire(self, *, before_tick: int) -> tuple[tuple[str, str, str], ...]:
         removed = tuple(sorted(
@@ -939,6 +952,7 @@ class TemporalCreditLearner:
         self.learning_rate = float(learning_rate)
         self.weights: dict[str, float] = {}
         self._transaction_log: dict[str, tuple[bool, float | None]] | None = None
+        self.profiler = None
 
     def begin_transaction(self) -> None:
         if self._transaction_log is not None:
@@ -965,11 +979,15 @@ class TemporalCreditLearner:
             raise ValueError("temporal error must be finite and non-negative")
         if error == 0:
             return
+        started = __import__("time").perf_counter() if self.profiler is not None else 0.0
         for (event_id, feature_id, channel), trace in sorted(eligibility.items()):
             key = json.dumps((event_id, feature_id, channel), separators=(",", ":"))
             if self._transaction_log is not None and key not in self._transaction_log:
                 self._transaction_log[key] = (key in self.weights, self.weights.get(key))
             self.weights[key] = self.weights.get(key, 0.0) - self.learning_rate * error * float(trace)
+        if self.profiler is not None:
+            self.profiler.record("temporal_credit_updates", __import__("time").perf_counter() - started,
+                                 eligibility_entries=len(eligibility), weight_count=len(self.weights))
 
     def snapshot(self) -> dict:
         return {"learning_rate": self.learning_rate, "weights": dict(sorted(self.weights.items()))}
@@ -1124,7 +1142,7 @@ class LearningRuntime:
     """
     def __init__(self, *, eligibility_decay: float = 0.9, eligibility_capacity: int = 4096,
                  eligibility_config_fingerprint: str = "h1-soe-eligibility-v1",
-                 enabled_channels: Iterable[ErrorChannel] | None = None):
+                 enabled_channels: Iterable[ErrorChannel] | None = None, profiler=None):
         self.enabled_channels = frozenset(ErrorChannel) if enabled_channels is None else frozenset(enabled_channels)
         if any(not isinstance(channel, ErrorChannel) for channel in self.enabled_channels):
             raise ValueError("enabled_channels must contain ErrorChannel values")
@@ -1134,7 +1152,9 @@ class LearningRuntime:
             "next_event_role_pattern": TargetSchema("next_event_role_pattern", Level.L1, "relation", 1, "exact_match"),
             "next_context": TargetSchema("next_context", Level.L2, "categorical", 1, "accuracy"),
         }
+        self.profiler = profiler
         self.predictions = PredictionJournal()
+        self.predictions.profiler = profiler
         self.level0 = Level0FeaturePredictor()
         self.relations = SemanticRelationLearner()
         self.event_roles = NaryEventRoleLearner()
@@ -1143,6 +1163,8 @@ class LearningRuntime:
         self.temporal_credit = TemporalCreditLearner()
         self.eligibility = EligibilityLedger(decay=eligibility_decay, capacity=eligibility_capacity,
                                              config_fingerprint=eligibility_config_fingerprint)
+        self.eligibility.profiler = profiler
+        self.temporal_credit.profiler = profiler
         self.error_router = ErrorRouter([
             route for route in (
                 ParameterRoute("temporal_eligibility", frozenset({ErrorChannel.TEMPORAL})),
