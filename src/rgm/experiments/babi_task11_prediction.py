@@ -296,6 +296,7 @@ def evaluate_task11_predictions(stories: list[ExpansionStory],
     false_witnesses = 0
     predicted_witnesses = 0
     recovery_mismatches = 0
+    unwitnessed_answers = 0
     for query_id in sorted(queries):
         story, query = queries[query_id]
         label = label_by_id[query_id]
@@ -305,6 +306,8 @@ def evaluate_task11_predictions(stories: list[ExpansionStory],
             abstained += 1
         is_correct = not prediction.abstained and prediction.answer == label.answer
         correct += int(is_correct)
+        has_source_witness = bool(prediction.witness_event_ids)
+        unwitnessed_answers += int(not prediction.abstained and not has_source_witness)
 
         event_by_id = {event.event_id: event for event in story.events}
         predicted_lines = []
@@ -329,6 +332,7 @@ def evaluate_task11_predictions(stories: list[ExpansionStory],
             "gold_answer": label.answer,
             "answer_exact_match": is_correct,
             "abstained": prediction.abstained,
+            "unwitnessed_answer": bool(not prediction.abstained and not has_source_witness),
             "predicted_witness_lines": sorted(predicted),
             "gold_support_lines": sorted(support),
             "witness_recall": (len(predicted & support) / len(support)) if support else None,
@@ -346,6 +350,7 @@ def evaluate_task11_predictions(stories: list[ExpansionStory],
         "support_witness_recall": true_witnesses / total_support if total_support else None,
         "false_witness_rate": false_witnesses / predicted_witnesses if predicted_witnesses else None,
         "witness_recovery_mismatch_count": recovery_mismatches,
+        "unwitnessed_answer_count": unwitnessed_answers,
         "coreference_edge_metrics": {
             "status": "NOT_INDEPENDENTLY_EVALUABLE",
             "reason": "Official Task 11 answer/support labels do not provide independent antecedent-edge gold annotations.",
