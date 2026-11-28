@@ -23,6 +23,10 @@ from rgm.experiments.babi_expansion_adapters import (
 from rgm.leptograph.m4.learning import fingerprint
 from rgm.leptograph.m4.composition import Entity
 
+from rgm.leptograph.m4.observations import (
+    ObservedStateLedger, ObservedStateRecord,
+)
+
 
 def task11_prediction_model_fingerprint(adapter: Any) -> str:
     """Fingerprint the frozen predictor state once per validation partition."""
@@ -179,6 +183,93 @@ def predict_task11_from_learned_state(
     return Task11AnswerDecision(
         Prediction(previous_location, tuple(witnesses), False),
         model_context, model_fingerprint, tuple(witnesses),
+    )
+
+
+def predict_task11_from_observed_state(
+    story: ExpansionStory, query: ExpansionQuery,
+) -> Task11AnswerDecision:
+    """Answer from source-grounded story state without consulting a learner.
+
+    Entity grounding uses the existing conservative source-only binding rules.
+    The state ledger receives only grounded source observations; learned
+    transition state and evaluator labels are never read by this function.
+    """
+    if story.task_id != 11 or query.task_id != 11:
+        raise ValueError("Task 11 observed-state predictor received another task's input")
+    if query.entity is None:
+        raise ValueError("Task 11 location query requires an entity")
+
+    visible = tuple(
+        event for event in story.events
+        if isinstance(event, Task11MentionEvent) and event.observed_at < query.observed_at
+    )
+    bindings = derive_task11_training_bindings(story)
+    binding_by_event = {row.mention_event_id: row for row in bindings["targets"]}
+    grounded = [
+        event for event in visible
+        if (binding := binding_by_event.get(event.event_id)) is not None
+        and binding.entity_id == query.entity
+    ]
+    state_fingerprint = fingerprint({
+        "story_id": story.story_id,
+        "entity": query.entity,
+        "cutoff": query.observed_at,
+        "observations": [
+            (event.event_id, event.location, event.observed_at, event.source_ref)
+            for event in grounded
+        ],
+    })
+    if not grounded:
+        return Task11AnswerDecision(
+            Prediction(None, (), True, "entity_has_no_unambiguous_story_binding"),
+            None, state_fingerprint, (),
+        )
+
+    # Preserve the conservative ambiguity rule: a later unresolved pronoun of
+    # compatible grammatical gender invalidates stale state for this query.
+    entity_gender = next((
+        event.grammatical_gender for event in visible
+        if not event.is_pronoun
+        and event.surface_mention.casefold() == query.entity.casefold()
+        and event.grammatical_gender is not None
+    ), _NAME_GENDER.get(query.entity.casefold()))
+    if entity_gender is not None:
+        last_grounded_time = max(event.observed_at for event in grounded)
+        event_by_id = {event.event_id: event for event in visible}
+        for abstention in bindings["abstentions"]:
+            unresolved = event_by_id.get(abstention["mention_event_id"])
+            if unresolved is None or unresolved.observed_at <= last_grounded_time:
+                continue
+            unresolved_gender = (
+                unresolved.grammatical_gender
+                or _PRONOUN_GENDER.get(unresolved.surface_mention.casefold())
+            )
+            if unresolved_gender == entity_gender:
+                return Task11AnswerDecision(
+                    Prediction(None, (), True,
+                               "ambiguous_entity_mention_after_last_grounded_state"),
+                    None, state_fingerprint,
+                    tuple(event.event_id for event in grounded),
+                )
+
+    ledger = ObservedStateLedger()
+    for event in grounded:
+        ledger.append(ObservedStateRecord(
+            story.story_id, query.entity, event.location, event.observed_at,
+            event.event_id, event.source_ref,
+        ))
+    state = ledger.retrieve(story.story_id, query.entity, cutoff=query.observed_at)
+    if state.abstained:
+        return Task11AnswerDecision(
+            Prediction(None, (), True, state.reason), None, state_fingerprint,
+            tuple(event.event_id for event in grounded),
+        )
+    # The complete grounded event chain is retained as the source witness set;
+    # the ledger's value is simply the latest observed location at this cutoff.
+    return Task11AnswerDecision(
+        Prediction(state.value, tuple(event.event_id for event in grounded), False),
+        None, state_fingerprint, tuple(event.event_id for event in grounded),
     )
 
 
