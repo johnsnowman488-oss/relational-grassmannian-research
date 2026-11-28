@@ -405,12 +405,11 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
         if run_kind == "pilot":
             # The only point at which official answer/support labels are opened:
             # both candidate lanes and every prediction row are now immutable.
-            all_stories_with_labels, all_labels = parse_expansion_source(
-                source_path, task_id=11, split="train", include_labels=True,
-            )
-            del all_stories_with_labels
             query_ids = {query.query_id for story in validation for query in story.queries}
-            validation_labels = [label for label in all_labels if label.query_id in query_ids]
+            _label_free_story_check, validation_labels = parse_expansion_source(
+                source_path, task_id=11, split="train", include_labels=True,
+                label_query_ids=query_ids,
+            )
             if len(validation_labels) != len(query_ids):
                 raise AssertionError("validation evaluator labels are incomplete")
             labels_loaded = len(validation_labels)
