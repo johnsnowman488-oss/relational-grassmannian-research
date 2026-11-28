@@ -126,3 +126,16 @@ No threshold relaxation, hidden retry, same-key rerun, artifact replacement, or 
 - Requalification decision record: `NOT READY`, `READY FOR RESOURCE QUALIFICATION`, or `BLOCKED`, with evidence references.
 
 **Current decision: BLOCKED / NOT READY.** The five component-level measurements and candidate lifecycle-equivalence results do not yet exist. No requalification campaign is authorised by this protocol.
+
+
+## 9. Source-path inspection before instrumentation (not timing evidence)
+
+A source inspection at the baseline commit identified the following exact call paths. These are instrumentation targets and hypotheses only; no component duration has yet been measured.
+
+- **Eligibility scans:** `LearningRuntime.advance_temporal()` calls `EligibilityLedger.values()`. `LearningRuntime.observe_temporal_error()` also calls `values()` before checking whether the error is routed to a learner or whether `learn=False`. The ledger's decay is lazy, but `values()` still traverses selected keys, filters by cutoff and minimum magnitude, computes effective values and materialises a sorted mapping.
+- **Temporal-credit updates:** `TemporalCreditLearner.update()` sorts the supplied eligibility mapping, constructs a JSON key for each `(event_id, feature_id, channel)`, logs transaction pre-images and updates each weight. Measure scan/materialisation and update separately; avoid attributing their combined time to either one.
+- **Native checkpoints:** the Task 11 runner times one explicit full `_checkpoint()` and `_restore()` pair. The H1 exchange transaction path also calls the persistent runtime's `checkpoint()` while capturing per-exchange rollback state. Instrument these separately, including Python snapshot/deep-copy work around the native call.
+- **Prediction journaling:** `LearningRuntime` maintains an append-only observation journal; prediction issue/score paths maintain a separate prediction journal with transaction deltas. Snapshot/restore deep-copies or reconstructs journal state. Count journal records by kind and separate append, transaction logging, serialization and replay.
+- **HLB relation lookup:** `HLBAdapter.query()` obtains cutoff-visible records from the canonical relation store, then calls the witness-preserving path composer. Measure index selection, candidate records, filtering, composition and witness materialisation separately. Also measure store occupancy and compare against HLA's current-evidence/readout path.
+
+The most specific unverified temporal-credit hypothesis is repeated scan/materialisation plus per-update sorting/key construction. A second hypothesis is avoidable eligibility materialisation on non-learning paths. Neither should be called the dominant bottleneck until P1 profiles confirm it.
