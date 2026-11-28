@@ -21,7 +21,7 @@ The common layer is `src/rgm/leptograph/m4/observations.py`.
 - `ConservativeMentionGrounder` gives an explicit name a story-local anchor. It resolves a pronoun only when exactly one distinct compatible prior anchor exists. It does not use future mentions, labels, learned predictions, or recency to break a tie.
 - `MentionBinding` records the resulting weak or explicit binding separately from raw source observation.
 - `UnresolvedMention` records an abstention and candidate set. Ambiguity is preserved rather than silently resolved.
-- `ObservedStateLedger` stores append-only source state with story identity, entity identity, value, source time, event ID and source reference. Retrieval is strictly as-of the query cutoff and story-local. Conflicting latest-time records cause abstention.
+- `ObservedStateLedger` stores append-only source state with story identity, entity identity, value, source time, event ID and source reference. Retrieval is strictly as-of the query cutoff and story-local; timestamps accept finite source/runtime real values while rejecting booleans and non-finite values. Conflicting latest-time records cause abstention. Its state witness is the latest source event supporting the returned value; when that event is a weak pronoun binding, the explicit-name antecedent is included in the answer witness set as well. Older same-value events are not accumulated as stale witnesses.
 
 The Task 11 adapter maps parsed events and the existing lexical cue metadata into the common grounder. It does not implement a second resolution algorithm or produce query answers. The candidate predictor has no learner or evaluator-label argument.
 
