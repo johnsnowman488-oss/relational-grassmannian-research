@@ -54,6 +54,7 @@ def _probe_learning_runtime(snapshot: Mapping) -> LearningRuntime:
             eligibility.get("config_fingerprint", "h1-soe-eligibility-v1")
         ),
         enabled_channels=channels,
+        temporal_credit_mode=str(snapshot.get("temporal_credit_mode", "eager")),
     )
     probe.restore(snapshot)
     return probe
