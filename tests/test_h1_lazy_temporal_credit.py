@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from rgm.leptograph.m4.learning import (
     EligibilityEvent,
     ErrorChannel,
@@ -113,3 +115,25 @@ def test_lazy_temporal_credit_does_not_materialise_eligibility_mapping():
     runtime.eligibility.values = forbidden_materialisation
     runtime.observe_temporal_error(0.5, tick=1, learn=True)
     assert runtime.temporal_credit.weights
+
+
+def test_eligibility_checkpoint_v1_remains_readable_after_v2_upgrade():
+    runtime = LearningRuntime(eligibility_capacity=32)
+    runtime.observe_eligibility(_event(1, 0))
+    runtime.eligibility.advance(5)
+    current = runtime.eligibility.snapshot()
+    assert current["schema"] == 2
+
+    legacy = deepcopy(current)
+    legacy["schema"] = 1
+    for row in legacy["states"]:
+        row["value"] *= legacy["decay"] ** (legacy["last_tick"] - row["last_tick"])
+        row["last_tick"] = legacy["last_tick"]
+
+    restored = LearningRuntime(eligibility_capacity=32)
+    restored.eligibility.restore(legacy)
+    assert restored.eligibility.values(
+        prediction_cutoff_tick=legacy["last_tick"],
+    ) == runtime.eligibility.values(
+        prediction_cutoff_tick=legacy["last_tick"],
+    )
