@@ -1560,6 +1560,7 @@ class LearningRuntime:
         return {
             "schema": "h1-learning-runtime-v1",
             "enabled_channels": sorted(channel.value for channel in self.enabled_channels),
+            "temporal_credit_mode": self.temporal_credit_mode,
             "predictions": self.predictions.snapshot(),
             "level0": self.level0.snapshot(),
             "relations": self.relations.snapshot(),
@@ -1580,6 +1581,9 @@ class LearningRuntime:
     def restore(self, state: Mapping, *, preserve_observations: bool = False) -> None:
         if state.get("schema") != "h1-learning-runtime-v1":
             raise ValueError("learning runtime checkpoint schema mismatch")
+        saved_mode = state.get("temporal_credit_mode")
+        if saved_mode is not None and saved_mode != self.temporal_credit_mode:
+            raise ValueError("learning temporal-credit mode mismatch")
         if frozenset(state.get("enabled_channels", ())) != frozenset(c.value for c in self.enabled_channels):
             raise ValueError("learning ablation configuration mismatch")
         local_journal = list(self._observation_journal)
