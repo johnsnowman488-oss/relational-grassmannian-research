@@ -188,7 +188,8 @@ def _label(query_id: str, payload: str, source_ref: str) -> GoldLabel:
     return GoldLabel(query_id, answer, support_ids, source_ref)
 
 
-def parse_task11(path: Path, *, split: str, include_labels: bool = True,\n                 label_query_ids: set[str] | frozenset[str] | None = None):
+def parse_task11(path: Path, *, split: str, include_labels: bool = True,
+                 label_query_ids: set[str] | frozenset[str] | None = None):
     """Parse singular coreference and location-state questions for Task 11."""
     stories: dict[int, dict[str, list]] = {}
     labels: list[GoldLabel] = []
@@ -488,14 +489,26 @@ def parse_task19(path: Path, *, split: str, include_labels: bool = True):
     return result, labels
 
 
-def parse_expansion_source(path: Path, *, task_id: int, split: str,
-                           include_labels: bool = True):
+def parse_expansion_source(
+    path: Path, *, task_id: int, split: str,
+    include_labels: bool = True,
+    label_query_ids: set[str] | frozenset[str] | None = None,
+):
     adapters = {11: parse_task11, 14: parse_task14, 19: parse_task19}
     try:
         parser = adapters[task_id]
     except KeyError as exc:
         raise ValueError(f"no expansion adapter for Task {task_id}") from exc
-    if task_id == 11:\n        return parser(path, split=split, include_labels=include_labels,\n                       label_query_ids=label_query_ids)\n    if label_query_ids is not None:\n        raise ValueError("selective evaluator-label materialization is supported only for Task 11")\n    return parser(path, split=split, include_labels=include_labels)
+    if task_id == 11:
+        return parser(
+            path, split=split, include_labels=include_labels,
+            label_query_ids=label_query_ids,
+        )
+    if label_query_ids is not None:
+        raise ValueError(
+            "selective evaluator-label materialization is supported only for Task 11"
+        )
+    return parser(path, split=split, include_labels=include_labels)
 
 
 def predict_task11(story: ExpansionStory, query: ExpansionQuery) -> Prediction:
