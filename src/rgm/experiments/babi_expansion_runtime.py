@@ -321,6 +321,11 @@ class BabiExpansionRuntime:
                 profiler=profiler,
                 temporal_credit_mode=temporal_credit_mode,
             )
+        self.adapter.learning.temporal_credit_mode = temporal_credit_mode
+        self.adapter.learning.profiler = profiler
+        self.adapter.learning.predictions.profiler = profiler
+        self.adapter.learning.eligibility.profiler = profiler
+        self.adapter.learning.temporal_credit.profiler = profiler
         self.director = HierarchicalRuntimeDirector(adapter)
         admission_capacity = min(capacity, adapter.evidence.capacity) if isinstance(adapter, HLBAdapter) else capacity
         self._admission = EvidenceStore(admission_capacity)
