@@ -24,6 +24,7 @@ from rgm.leptograph.m4.learning import fingerprint
 from rgm.leptograph.m4.composition import Entity
 
 from rgm.leptograph.m4.observations import (
+    ConservativeMentionGrounder, MentionObservation,
     ObservedStateLedger, ObservedStateRecord,
 )
 
