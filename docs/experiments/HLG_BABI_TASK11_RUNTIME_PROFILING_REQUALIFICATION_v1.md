@@ -139,3 +139,55 @@ A source inspection at the baseline commit identified the following exact call p
 - **HLB relation lookup:** `HLBAdapter.query()` obtains cutoff-visible records from the canonical relation store, then calls the witness-preserving path composer. Measure index selection, candidate records, filtering, composition and witness materialisation separately. Also measure store occupancy and compare against HLA's current-evidence/readout path.
 
 The most specific unverified temporal-credit hypothesis is repeated scan/materialisation plus per-update sorting/key construction. A second hypothesis is avoidable eligibility materialisation on non-learning paths. Neither should be called the dominant bottleneck until P1 profiles confirm it.
+
+
+## 10. P0/P1 execution record — bounded profile run 46160645215
+
+**Run:** [GitHub Actions 46160645215](https://github.com/johnsnowman488-oss/relational-grassmannian-research/actions/runs/46160645215)  
+**Source commit:** `077e5d19519bcb6daff1fd6cd494b2273cf813cb`  
+**Native commit:** `48228f8c326c0e8546855eb898d374453d705b77`  
+**Native library SHA-256:** `f2a657101b5733bd750e3a18f39f457aa53e1d36481afc1a9b31ad7ea6a99375`  
+**Manifest SHA-256:** `e5194b996660a43022fa4ab4f579bf6ad32a0378cb4ed55fe7d53db4c32e02a4`  
+**Source SHA-256:** `edfcd97fecd4a5045af25e1790cf1408856ae362c39521b1b69cd32b88ec0ced`
+
+P0 correctness tests passed on Python 3.10 and 3.12, including the new opt-in profile transparency, learning rollback and checkpoint/restore tests. The runtime-contract checks also passed on both Python versions. The latest head's unit tests were still running when this record was first prepared; confirm the final check-run state before merging.
+
+P1 ran an instrumented and uninstrumented pass for each architecture on the reserved seed 953099: 32 warm-start stories (320 events), 8 online-adaptation stories (80 events), and 32 validation queries. No learner labels, official-test queries or confirmatory labels were loaded.
+
+| Component | HLA calls | HLA seconds | HLB calls | HLB seconds |
+|---|---:|---:|---:|---:|
+| Eligibility scans | 1,133 | 0.3472 | 1,133 | 0.6137 |
+| Temporal-credit updates | 683 | 1.0297 | 683 | 1.9777 |
+| Native per-exchange checkpoints | 400 | 0.1853 | 400 | 0.3871 |
+| Python checkpoint-copy wrapper | 400 | 0.0359 | 400 | 0.0621 |
+| Prediction issue/score journaling | 1,933 | 0.0392 | 1,933 | 0.0807 |
+| HLB relation-index scan | — | — | 21 | 0.000486 |
+| HLB relation filtering | — | — | 21 | 0.000329 |
+
+The explicit full checkpoint call took 0.00067 s for HLA and 0.00133 s for HLB; explicit native restore took 0.00061 s and 0.00091 s respectively. The larger per-exchange checkpoint totals above are the cumulative cost across 400 exchange checkpoints.
+
+| Whole diagnostic pass | HLA | HLB |
+|---|---:|---:|
+| Uninstrumented elapsed | 3.4929 s | 6.5658 s |
+| Instrumented elapsed | 3.5430 s | 6.6608 s |
+| Instrumentation overhead | 1.44% | 1.45% |
+| Checkpoint bytes | 2,162,285 | 2,341,870 |
+| Peak Python allocation | 13.11 MB | 14.43 MB |
+
+Instrumented and uninstrumented runs had identical checkpoint fingerprints, model fingerprints, final learning-state fingerprints and prediction fingerprints for each architecture. The diagnostic harness therefore passed its transparency gate at this sample size.
+
+### P1 interpretation boundary
+
+- Temporal-credit updates and eligibility scans are the largest of the five explicitly instrumented components in this bounded sample. They merit the first optimization experiment.
+- HLB's relation lookup cost is negligible for these 32 validation queries; it is not a demonstrated Task 11 bottleneck at this scale.
+- HLB takes approximately 1.88× HLA elapsed time in this sample. The component profile does not yet explain all of that difference; relation insertion, per-exchange store maintenance, state snapshot work and unattributed runtime remain candidates for further measurement.
+- The sample contains only 400 events. It is not a reliable extrapolation to the 1,800-story full learning unit, and it does not explain the earlier 6,650–6,718 s full-unit measurements by itself.
+- Do not select or implement an optimization solely from this sample. Run a larger fixed-size scaling profile first, then compare the current and candidate temporal-credit implementations.
+
+### Immutable profile artifacts
+
+- HLA artifact ID `15269595594`; ZIP SHA-256 `791e10d2b26ebd6aff6c5c329bdebdaae0a1e697a662dbba90ca13c94d9bd6c3`; extracted report SHA-256 `c66f4524427091ed88159a4b3d8868c325caf64321cfdeee56f1566fd79a23c1`.
+- HLB artifact ID `15269475973`; ZIP SHA-256 `4b4f154e5f161383e51e3e7aa0663173f57af57a4e470fab0a7a13bcccecb6f0`; extracted report SHA-256 `b9cf6613fc38a1b51f5082d3e3bfdaee2d82fea3fbe4d054cb1afc256983dd2c`.
+- Input artifact ID `15269446268`; pinned native artifact ID `15269278683`.
+
+The profile run is diagnostic only. It is not a campaign unit, a successful resource qualification, or a requalification attempt. The 3,600-second per-unit ceiling remains unchanged.
