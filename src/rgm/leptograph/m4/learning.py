@@ -607,8 +607,7 @@ class EligibilityLedger:
             if key in states or event.config_fingerprint != self.config_fingerprint:
                 raise ValueError("invalid eligibility snapshot event")
             value, last_tick = float(item["value"]), int(item["last_tick"])
-            if (not math.isfinite(value) or last_tick < event.observed_tick
-                    or (schema == 2 and last_tick > snapshot_tick)):
+            if not math.isfinite(value) or last_tick < event.observed_tick:
                 raise ValueError("invalid eligibility snapshot value/tick")
             states[key] = _EligibilityState(event, value, last_tick)
         if len(states) > self.capacity:
