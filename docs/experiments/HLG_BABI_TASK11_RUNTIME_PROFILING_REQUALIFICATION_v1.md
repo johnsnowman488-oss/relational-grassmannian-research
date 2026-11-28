@@ -150,7 +150,7 @@ The most specific unverified temporal-credit hypothesis is repeated scan/materia
 **Manifest SHA-256:** `e5194b996660a43022fa4ab4f579bf6ad32a0378cb4ed55fe7d53db4c32e02a4`  
 **Source SHA-256:** `edfcd97fecd4a5045af25e1790cf1408856ae362c39521b1b69cd32b88ec0ced`
 
-P0 correctness tests passed on Python 3.10 and 3.12, including the new opt-in profile transparency, learning rollback and checkpoint/restore tests. The runtime-contract checks also passed on both Python versions. The latest head's unit tests were still running when this record was first prepared; confirm the final check-run state before merging.
+P0 correctness tests passed on Python 3.10 and 3.12, including the new opt-in profile transparency, learning rollback and checkpoint/restore tests. The runtime-contract checks also passed on both Python versions on the latest tested head.
 
 P1 ran an instrumented and uninstrumented pass for each architecture on the reserved seed 953099: 32 warm-start stories (320 events), 8 online-adaptation stories (80 events), and 32 validation queries. No learner labels, official-test queries or confirmatory labels were loaded.
 
@@ -191,3 +191,62 @@ Instrumented and uninstrumented runs had identical checkpoint fingerprints, mode
 - Input artifact ID `15269446268`; pinned native artifact ID `15269278683`.
 
 The profile run is diagnostic only. It is not a campaign unit, a successful resource qualification, or a requalification attempt. The 3,600-second per-unit ceiling remains unchanged.
+
+
+## 11. P1 scaling profile — 160-story sample, run 46160965981
+
+**Run:** [GitHub Actions 46160965981](https://github.com/johnsnowman488-oss/relational-grassmannian-research/actions/runs/46160965981)  
+**Source commit:** `9d27e091e987ee9855dc59136ff69be722d79ba6`  
+**Native commit, manifest and source hashes:** identical to Section 10.  
+**Sample:** reserved seed 953099; 128 warm-start stories (1,280 events), 32 online-adaptation stories (320 events), and 32 validation queries. No learner/evaluator labels, official-test queries or confirmatory labels were loaded.
+
+| Component | HLA calls | HLA seconds | HLB calls | HLB seconds |
+|---|---:|---:|---:|---:|
+| Eligibility scans | 4,598 | 12.5773 | 4,598 | 13.0589 |
+| Temporal-credit updates | 2,768 | 28.1267 | 2,768 | 32.7864 |
+| Native per-exchange checkpoints | 1,600 | 1.3835 | 1,600 | 1.6697 |
+| Python checkpoint-copy wrapper | 1,600 | 0.2374 | 1,600 | 0.2545 |
+| Prediction issue/score journaling | 7,798 | 0.3057 | 7,798 | 0.3274 |
+| HLB relation-index scan | — | — | 21 | 0.001116 |
+| HLB relation filtering | — | — | 21 | 0.000737 |
+
+| Whole diagnostic pass | HLA | HLB |
+|---|---:|---:|
+| Uninstrumented elapsed | 62.1031 s | 70.3298 s |
+| Instrumented elapsed | 62.4315 s | 69.6757 s |
+| Instrumentation overhead | 0.53% | -0.93% (measurement noise; profiled pass was faster) |
+| Checkpoint bytes | 8,853,638 | 9,584,952 |
+| Peak Python allocation | 52.21 MB | 57.44 MB |
+
+Again, instrumented and uninstrumented checkpoint, model, final learning-state and prediction fingerprints matched exactly.
+
+### Scaling interpretation
+
+Compared with the 40-story/400-event profile in Section 10, this 160-story/1,600-event sample increased the workload by 4×, but measured component time grew substantially faster:
+
+- HLA eligibility scans: 0.3472 s → 12.5773 s (about 36.2×).
+- HLA temporal-credit updates: 1.0297 s → 28.1267 s (about 27.3×).
+- HLB eligibility scans: 0.6137 s → 13.0589 s (about 21.3×).
+- HLB temporal-credit updates: 1.9777 s → 32.7864 s (about 16.6×).
+- HLB relation lookup remained negligible at this scale (about 0.0019 s across index scan and filter).
+
+This is direct evidence of superlinear growth in the eligibility/temporal-credit path as the persistent history grows. It strengthens the case for a lazy eligibility stream and for avoiding redundant materialisation/sorting. It does not yet identify how much of temporal-credit update time is spent in sorting, JSON key construction, transaction logging or weight mutation; the next candidate comparison should instrument those sub-operations.
+
+### Candidate decision after P1
+
+Proceed with a separately selectable **lazy temporal-credit candidate** while retaining the eager implementation as the reference:
+
+1. Add a sorted, lazy eligibility-item stream that preserves the exact canonical key order.
+2. Let temporal-credit update consume that stream directly, avoiding construction of an intermediate dictionary and the second sort; arbitrary external mappings must retain the existing sorted path.
+3. Keep the current eager path available as the oracle. Compare every event's eligibility values and temporal-credit weights exactly.
+4. Test transaction rollback, checkpoint/restore into a fresh runtime, continued execution and deterministic replay for both HLA and HLB.
+5. Separately test an internal tick-advance path that advances eligibility without materialising a values mapping where the caller discards the return value. Preserve the public `advance_temporal()` API unchanged.
+
+Do not combine these optimizations into one unexplained change. First validate the lazy-stream candidate against the eager reference. Then measure the tick-advance change independently.
+
+### Immutable scaling-profile artifacts
+
+- HLA artifact ID `15270135892`; ZIP SHA-256 `2fb124816fbcc73ae676d363b3227ea1ef71298da150db246f45be1f5d7ecc20`; extracted report SHA-256 `d77409f70335a913869458d69f86269baea2c14d85be87dbc7bda9967b341905`.
+- HLB artifact ID `15269626984`; ZIP SHA-256 `fcd6ae7669048496f62640581260db73b2acc177a3be29d6baf5bac8b73603c0`; extracted report SHA-256 `bb8c4e15f7aa93574b929ba01f78ccd0a7044afd17bc684dddd59b13eade54c7`.
+
+This scaling profile remains diagnostic only. No campaign unit was run, no failed Wave 1 key was retried, and no requalification was performed or authorised.
