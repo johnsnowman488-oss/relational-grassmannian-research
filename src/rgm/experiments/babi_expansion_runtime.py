@@ -298,12 +298,14 @@ class BabiExpansionRuntime:
     def __init__(self, adapter: HLAAdapter | HLBAdapter, *, capacity: int = 100000,
                  learning_enabled: bool = True,
                  enabled_channels: Iterable[ErrorChannel] | None = None,
-                 eligibility_capacity: int = 4096):
+                 eligibility_capacity: int = 4096, profiler=None):
         if not isinstance(adapter, (HLAAdapter, HLBAdapter)):
             raise TypeError("adapter must be an existing HLAAdapter or HLBAdapter")
         if not isinstance(learning_enabled, bool):
             raise TypeError("learning_enabled must be a boolean")
         self.adapter = adapter
+        self.profiler = profiler
+        self.adapter.profiler = profiler
         self.learning_enabled = learning_enabled
         if enabled_channels is not None:
             # Configure ablation channels before any fit/online updates. Replacing
@@ -315,6 +317,7 @@ class BabiExpansionRuntime:
             self.adapter.learning = LearningRuntime(
                 enabled_channels=channels,
                 eligibility_capacity=eligibility_capacity,
+                profiler=profiler,
             )
         self.director = HierarchicalRuntimeDirector(adapter)
         admission_capacity = min(capacity, adapter.evidence.capacity) if isinstance(adapter, HLBAdapter) else capacity
