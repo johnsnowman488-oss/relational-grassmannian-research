@@ -97,3 +97,28 @@ def test_observed_state_ledger_rejects_duplicate_story_event_and_preserves_story
     ))
     assert ledger.retrieve("story-a", "mary", cutoff=2).value == "kitchen"
     assert ledger.retrieve("story-b", "mary", cutoff=2).value == "office"
+
+
+def test_frozen_lane_a_thresholds_are_not_relaxed_or_reweighted():
+    from scripts.accept_babi_task11_feasibility import lane_a_acceptance
+
+    passed = lane_a_acceptance({
+        "answer_exact_match": 1.0,
+        "support_witness_recall": 1.0,
+        "false_witness_rate": 0.0,
+        "forecast_coverage": 1.0,
+        "witness_recovery_mismatch_count": 0,
+        "unwitnessed_answer_count": 0,
+    })
+    assert passed["passed"] is True
+
+    failed = lane_a_acceptance({
+        "answer_exact_match": 0.999,
+        "support_witness_recall": 1.0,
+        "false_witness_rate": 0.0,
+        "forecast_coverage": 1.0,
+        "witness_recovery_mismatch_count": 0,
+        "unwitnessed_answer_count": 0,
+    })
+    assert failed["passed"] is False
+    assert failed["checks"]["answer_exact_match"] is False
