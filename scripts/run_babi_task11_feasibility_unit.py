@@ -29,8 +29,6 @@ from rgm.experiments.babi_task11_prediction import (
     task11_prediction_model_fingerprint,
 )
 from rgm.leptograph.m4.learning import ErrorChannel
-from rgm.leptograph.m4.runtime_profile import RuntimeProfiler
-from rgm.memory.soe import SOEMemory
 
 # Reuse the frozen H1 native construction/constants, not its v1.1 unit policy.
 from run_babi_task11_campaign_unit import (
@@ -246,7 +244,7 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
     import gfe_ctypes as gfe
     native_library = gfe.load_gfe_library()
     adapter = _make_adapter(architecture, native_library, gfe)
-    runtime = _runtime(adapter, architecture, condition, learning_enabled=True)
+    runtime = _runtime(adapter, architecture, condition, learning_enabled=(condition != "no_learning"))
     profiler = None
     del profiler
 
@@ -543,19 +541,27 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
             "lane_b_learned_prediction": evaluation_learned,
             "claim_boundary": manifest["claim_boundary"],
         }
-        metrics["artifact_bytes_before_metrics"] = artifact_bytes
+        # The metrics file is self-describing and cannot include its own
+        # checksum. The checksum manifest therefore covers payload files
+        # except per-run-metrics.json and sha256sums.txt.
+        metrics["artifact_bytes_before_metrics_and_checksums"] = artifact_bytes
         _write_json(output_root / "per-run-metrics.json", metrics)
         sums = []
         for item in sorted(output_root.iterdir()):
-            if item.is_file() and item.name != "sha256sums.txt":
+            if item.is_file() and item.name not in {"sha256sums.txt", "per-run-metrics.json"}:
                 sums.append(f"{_sha_file(item)}  {item.name}")
-        (output_root / "sha256sums.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
-        final_bytes = sum(p.stat().st_size for p in output_root.iterdir() if p.is_file())
-        metrics["resource_gate"]["observed"]["artifact_bytes"] = final_bytes
-        metrics["resource_gate"]["checks"]["artifact_bytes"] = final_bytes <= ARTIFACT_LIMIT_BYTES
-        metrics["resource_gate"]["within_limits"] = all(metrics["resource_gate"]["checks"].values())
-        metrics["artifact_bytes"] = final_bytes
-        _write_json(output_root / "per-run-metrics.json", metrics)
+        (output_root / "sha256sums.txt").write_text("\\n".join(sums) + "\\n", encoding="utf-8")
+        # Iterate until the recorded complete directory size is stable.
+        for _ in range(4):
+            final_bytes = sum(item.stat().st_size for item in output_root.iterdir() if item.is_file())
+            metrics["resource_gate"]["observed"]["artifact_bytes"] = final_bytes
+            metrics["resource_gate"]["checks"]["artifact_bytes"] = final_bytes <= ARTIFACT_LIMIT_BYTES
+            metrics["resource_gate"]["within_limits"] = all(metrics["resource_gate"]["checks"].values())
+            metrics["artifact_bytes"] = final_bytes
+            _write_json(output_root / "per-run-metrics.json", metrics)
+            revised_bytes = sum(item.stat().st_size for item in output_root.iterdir() if item.is_file())
+            if revised_bytes == final_bytes:
+                break
         if not metrics["resource_gate"]["within_limits"]:
             raise RuntimeError("Task 11 Wave 2 unit exceeded one or more operational resource limits")
         return metrics
