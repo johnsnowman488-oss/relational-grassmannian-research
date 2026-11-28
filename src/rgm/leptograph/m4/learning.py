@@ -1643,8 +1643,12 @@ class LearningRuntime:
                     if item["kind"] == "level0" and "temporal_feature_predictor" in routed:
                         self.level0.update(item["value"])
                     if item["kind"] == "level0" and "temporal_eligibility" in routed:
-                        self.temporal_credit.update(error, self.eligibility.values(
-                            prediction_cutoff_tick=int(item["tick"])))
+                        eligibility = (
+                            self.eligibility.values(prediction_cutoff_tick=int(item["tick"]))
+                            if self.temporal_credit_mode == "eager"
+                            else self.eligibility.iter_values(prediction_cutoff_tick=int(item["tick"]))
+                        )
+                        self.temporal_credit.update(error, eligibility)
                     if item["kind"] == "relation" and "semantic_relation_learner" in routed:
                         self.relations._counter.observe(
                             self.relations._key(item["context"]), item["value"])
