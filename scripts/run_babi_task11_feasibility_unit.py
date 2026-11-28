@@ -69,7 +69,7 @@ def _write_json(path: Path, value) -> str:
 
 
 def _sha_ids(values) -> str:
-    return sha256("\\n".join(values).encode()).hexdigest()
+    return sha256("\n".join(values).encode()).hexdigest()
 
 
 def _validate_phase(stories, expected: dict, name: str) -> None:
