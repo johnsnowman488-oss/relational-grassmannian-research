@@ -1,6 +1,14 @@
 name: Task 11 Wave 2 observed-state architecture feasibility
 
 on:
+  # Allow a controlled, non-pilot preflight from a branch push when this
+  # workflow definition changes. Path filtering prevents ordinary code pushes
+  # from repeatedly launching the long resource diagnostic.
+  push:
+    branches:
+      - research/task11-wave2-observed-state-v1
+    paths:
+      - .github/workflows/task11-wave2-feasibility.yml
   workflow_dispatch:
     inputs:
       authorize_pilot:
@@ -185,7 +193,7 @@ jobs:
   pilot-units:
     name: "Wave 2 ${{ matrix.architecture }} / ${{ matrix.condition }} / seed 953110"
     needs: [prepare, resource-preflight, build-native]
-    if: inputs.authorize_pilot && needs.prepare.result == 'success' && needs.resource-preflight.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && inputs.authorize_pilot && needs.prepare.result == 'success' && needs.resource-preflight.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -258,7 +266,7 @@ jobs:
   accept:
     name: Verify four matched units, integrity and frozen Lane A criteria
     needs: [prepare, resource-preflight, pilot-units]
-    if: always() && inputs.authorize_pilot && needs.prepare.result == 'success' && needs.resource-preflight.result == 'success' && needs.pilot-units.result == 'success'
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.authorize_pilot && needs.prepare.result == 'success' && needs.resource-preflight.result == 'success' && needs.pilot-units.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
