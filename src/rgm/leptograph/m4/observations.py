@@ -7,6 +7,8 @@ the common grounder applies the same prior-only, unique-candidate policy.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import math
+from numbers import Real
 from typing import Iterable
 
 
@@ -35,7 +37,7 @@ class MentionObservation:
     event_id: str
     surface: str
     is_pronoun: bool
-    observed_at: int
+    observed_at: int | float
     source_ref: str
     grammatical_gender: str | None = None
 
@@ -45,7 +47,7 @@ class MentionBinding:
     event_id: str
     entity_id: str
     antecedent_event_id: str
-    observed_at: int
+    observed_at: int | float
     source_ref: str
     target_kind: str
 
@@ -53,7 +55,7 @@ class MentionBinding:
 @dataclass(frozen=True)
 class UnresolvedMention:
     event_id: str
-    observed_at: int
+    observed_at: int | float
     source_ref: str
     grammatical_gender: str | None
     candidate_entity_ids: tuple[str, ...]
@@ -72,7 +74,7 @@ class MentionGroundingResult:
     def bindings_for(self, entity_id: str) -> tuple[MentionBinding, ...]:
         return tuple(row for row in self.bindings if row.entity_id == entity_id)
 
-    def has_ambiguous_mention_after(self, entity_id: str, observed_at: int) -> bool:
+    def has_ambiguous_mention_after(self, entity_id: str, observed_at: int | float) -> bool:
         gender = self.entity_gender(entity_id)
         if gender is None:
             return False
@@ -97,7 +99,7 @@ class ConservativeMentionGrounder:
     def resolve(observations: Iterable[MentionObservation]) -> MentionGroundingResult:
         rows = tuple(observations)
         seen: set[str] = set()
-        previous_time: int | None = None
+        previous_time: int | float | None = None
         anchors: dict[str, list[tuple[str, str]]] = {}
         bindings: list[MentionBinding] = []
         unresolved: list[UnresolvedMention] = []
@@ -111,8 +113,9 @@ class ConservativeMentionGrounder:
             if row.event_id in seen:
                 raise ValueError("duplicate mention event in one grounding sequence")
             seen.add(row.event_id)
-            if not isinstance(row.observed_at, int):
-                raise TypeError("mention observed_at must be an integer")
+            if (isinstance(row.observed_at, bool) or not isinstance(row.observed_at, Real)
+                    or not math.isfinite(float(row.observed_at))):
+                raise TypeError("mention observed_at must be a finite real number")
             if previous_time is not None and row.observed_at < previous_time:
                 raise ValueError("mention observations must be supplied in source-time order")
             previous_time = row.observed_at
