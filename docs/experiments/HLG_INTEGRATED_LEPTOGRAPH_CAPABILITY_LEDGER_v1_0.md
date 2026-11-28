@@ -164,7 +164,7 @@ Component timings are nested in the profiled runtime and must not be summed as i
 | Learning transaction checkpoint | 0.045 s | 0.033 s | 1,600 calls |
 | Checkpoint wrapper copy | 0.249 s | 0.190 s | 1,600 calls |
 
-The largest measured work lies in eligibility traversal and temporal-credit updates. HLB relation lookup is negligible at this tested occupancy; it is not currently the Task 11 runtime bottleneck. Native checkpoint and prediction journaling are measurable but materially smaller in this sample.
+The largest measured work lies in eligibility traversal and temporal-credit updates. HLB relation lookup is negligible at this tested occupancy; it is not currently the Task 11 runtime bottleneck. The per-event native checkpoint wrapper was called 1,600 times and accumulated about 1.61 s (HLA) / 1.02 s (HLB); a separately timed composite native checkpoint call itself was about 1 ms. Director restore, at roughly 1.3–1.5 s, is more visible than the native restore call. Prediction journaling remains small in this sample. These nested and differently scoped timings must not be conflated or added together.
 
 ### 7.4 Lazy implementation and exactness gate
 
@@ -179,7 +179,7 @@ Targeted tests are being used to establish:
 - schema-v1 backward compatibility;
 - proof that the lazy path does not materialise the eligibility mapping.
 
-**Status at ledger opening:** targeted CI still under repair. The latest full-suite failure was a test assertion that compared eager and lazy execution-mode metadata as though it were model state. This is a test-design error, not grounds to weaken model-state parity. Do not promote C12 based on the bounded profile alone.
+**Targeted-test status:** PASS. The parity test now compares model state independently of execution-mode metadata; same-mode checkpoint restore retains and validates the mode. Exact transaction rollback, checkpoint restoration/continuation, eager/lazy parity, lazy non-materialisation and schema-v1 compatibility all pass in the repository suite on Python 3.10 and 3.12 (workflow [46162717491](https://github.com/johnsnowman488-oss/relational-grassmannian-research/actions/runs/46162717491)). The dedicated runtime-contract workflow passed on both versions at commit `a6d15ccc` (workflow [46162573443](https://github.com/johnsnowman488-oss/relational-grassmannian-research/actions/runs/46162573443)). This does not promote C12: the bounded profile is not a full-unit resource qualification.
 
 ## 8. Requalification protocol — fixed one-hour limit
 
@@ -194,6 +194,18 @@ Before any requalification:
 6. Require the Wave 1 resource/integrity gate to pass under the unchanged 3,600-second ceiling before authorising any remaining campaign units.
 
 No candidate selection, full campaign continuation, official test evaluation or confirmatory challenge is authorised by this profiling work.
+
+
+
+### 8.1 Requalification decision — NO-GO at this point
+
+**Decision:** do not start Task 11 requalification yet. Keep the 3,600-second per-unit limit unchanged and preserve the failed Wave 1 attempts.
+
+The eager-to-lazy speedup measured in this bounded sample is approximately 1.044× for both architectures. Applying that ratio illustratively to the prior 6,650–6,718 second Wave 1 full-learning runtimes still leaves approximately 6,370–6,435 seconds (about 106–107 minutes), far above the one-hour ceiling. This is only a scale illustration, not a validated extrapolation; it is nevertheless enough to show that the current lazy candidate does not establish an adequate resource margin.
+
+The lazy implementation is accepted as an exactness-tested candidate path, not as a requalification fix. It removes intermediate mapping materialisation but still traverses millions of eligibility entries and updates a large temporal-credit weight map. The next optimisation investigation should test whether an incremental/deferred credit accumulator can reduce repeated per-error history traversal while preserving event cutoffs, channel routing, exact model-state semantics, transaction rollback, checkpoint/restore and deterministic continuation. That design requires a separate targeted protocol and benchmark before integration.
+
+A new requalification path may be considered only after that optimisation (or another measured improvement) passes targeted tests, full CI, resource preflight and a new versioned protocol with fresh run keys. No original Wave 1 key may be reused. The profile artifacts are currently retained by GitHub Actions subject to the repository's maximum retention (90 days); their IDs, internal hashes and ZIP hashes above are recorded here.
 
 ## 9. Programme sequence and gates
 
