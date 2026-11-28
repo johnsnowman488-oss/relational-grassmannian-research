@@ -185,3 +185,42 @@ def test_task11_weak_supervision_labels_only_unique_prior_gender_candidate(tmp_p
     report = derive_task11_weak_binding_targets(stories[0])
     assert report["targets"] == ()
     assert report["abstentions"][0]["reason"] == "ambiguous_gender_candidates"
+
+
+def test_task11_selective_evaluator_label_materialization_is_query_scoped(tmp_path):
+    source = write(
+        tmp_path, "task11_selective_labels.txt",
+        "1 Mary went to the kitchen.\n"
+        "2 Where is Mary? \tkitchen\t1\n"
+        "1 John went to the garden.\n"
+        "2 Where is John? \tgarden\t1\n",
+    )
+    stories, no_labels = parse_expansion_source(
+        source, task_id=11, split="validation", include_labels=False,
+    )
+    assert no_labels == []
+    query_ids = [query.query_id for story in stories for query in story.queries]
+    selected, labels = parse_expansion_source(
+        source, task_id=11, split="validation", include_labels=True,
+        label_query_ids={query_ids[0]},
+    )
+    assert len(selected) == len(stories)
+    assert [label.query_id for label in labels] == [query_ids[0]]
+
+
+def test_task11_selective_label_materialization_rejects_missing_or_leaky_requests(tmp_path):
+    source = write(
+        tmp_path, "task11_selective_labels_invalid.txt",
+        "1 Mary went to the kitchen.\n"
+        "2 Where is Mary? \tkitchen\t1\n",
+    )
+    with pytest.raises(ValueError, match="does not exactly match source labels"):
+        parse_expansion_source(
+            source, task_id=11, split="validation", include_labels=True,
+            label_query_ids={"not-a-real-query"},
+        )
+    with pytest.raises(ValueError, match="requires include_labels=True"):
+        parse_expansion_source(
+            source, task_id=11, split="validation", include_labels=False,
+            label_query_ids={"task11/validation/story000001#line=2"},
+        )
