@@ -25,6 +25,7 @@ from rgm.experiments.babi_task11_prediction import (
 from rgm.experiments.babi_expansion_runtime import BabiExpansionRuntime
 from rgm.leptograph.m4.hierarchical import create_hla_adapter, create_hlb_adapter
 from rgm.leptograph.m4.learning import ErrorChannel, LearningRuntime
+from rgm.leptograph.m4.runtime_profile import RuntimeProfiler
 from rgm.memory.soe import SOEMemory
 
 
@@ -115,15 +116,28 @@ def _learning_state(adapter):
 
 
 def _checkpoint(runtime):
-    return {
-        "director": runtime.director.snapshot(),
-        "native": runtime.adapter.bridge.runtime.checkpoint(),
-    }
+    profiler = getattr(runtime, "profiler", None)
+    started = time.perf_counter() if profiler is not None else 0.0
+    director_state = runtime.director.snapshot()
+    if profiler is not None:
+        profiler.record("director_checkpoint", time.perf_counter() - started, operations=1)
+    started = time.perf_counter() if profiler is not None else 0.0
+    native_state = runtime.adapter.bridge.runtime.checkpoint()
+    if profiler is not None:
+        profiler.record("native_checkpoint", time.perf_counter() - started, operations=1)
+    return {"director": director_state, "native": native_state}
 
 
 def _restore(runtime, checkpoint):
+    profiler = getattr(runtime, "profiler", None)
+    started = time.perf_counter() if profiler is not None else 0.0
     runtime.adapter.bridge.runtime.restore(checkpoint["native"])
+    if profiler is not None:
+        profiler.record("native_restore", time.perf_counter() - started, operations=1)
+    started = time.perf_counter() if profiler is not None else 0.0
     runtime.director.restore(checkpoint["director"], preserve_observations=False)
+    if profiler is not None:
+        profiler.record("director_restore", time.perf_counter() - started, operations=1)
 
 
 def _write_json(path: Path, value) -> str:
@@ -136,7 +150,7 @@ def _write_json(path: Path, value) -> str:
 def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
              native_library_path: Path, python_abi_path: Path,
              architecture: str, condition: str, seed: int,
-             output_root: Path, run_kind: str) -> dict:
+             output_root: Path, run_kind: str, profile_enabled: bool = False) -> dict:
     if architecture not in {"HLA", "HLB"} or condition not in CHANNELS:
         raise ValueError("unknown Task 11 architecture or condition")
     if run_kind not in {"preflight", "campaign"}:
@@ -214,12 +228,14 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
     if any(not weights or sum(weights) <= 0 for weights in initial_kernel_weights):
         raise RuntimeError("pinned native runtime was created with zero-sum kernel weights")
     channels = CHANNELS[condition]
+    profiler = RuntimeProfiler() if profile_enabled else None
     runtime = BabiExpansionRuntime(
         adapter,
         capacity=HLB_CAPACITY,
         learning_enabled=(condition != "no_learning"),
         enabled_channels=channels,
         eligibility_capacity=ELIGIBILITY_CAPACITY,
+        profiler=profiler,
     )
     tracemalloc.start()
     worker_started = time.perf_counter()
@@ -418,6 +434,8 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
                 "Task 11 placebo/negative control; no independent task-outcome training targets are admitted."
             ),
         }
+        if profiler is not None:
+            _write_json(output_root / "runtime-profile.json", profiler.snapshot())
         _write_json(output_root / "per-run-metrics.json", metrics)
         _write_json(output_root / "resource-usage.json", {
             "elapsed_seconds": elapsed,
@@ -482,12 +500,14 @@ def main() -> int:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--run-kind", choices=("preflight", "campaign"), required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--profile", action="store_true",
+                        help="write opt-in component timing counters; does not change learning semantics")
     args = parser.parse_args()
     os.environ["GFE_CORE_LIB"] = str(args.native_library)
     result = run_unit(
         args.source_root, args.manifest, args.protocol, args.native_library,
         args.python_abi_path, args.architecture, args.condition, args.seed,
-        args.output, args.run_kind,
+        args.output, args.run_kind, args.profile,
     )
     print(json.dumps({
         "run_key": result["run_key"],

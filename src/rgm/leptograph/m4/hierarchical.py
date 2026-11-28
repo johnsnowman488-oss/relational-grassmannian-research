@@ -12,6 +12,9 @@ import copy
 import hashlib
 import json
 import math
+from time import perf_counter
+
+from rgm.leptograph.m4.runtime_profile import profiled_method
 
 import numpy as np
 
@@ -51,6 +54,7 @@ def _probe_learning_runtime(snapshot: Mapping) -> LearningRuntime:
             eligibility.get("config_fingerprint", "h1-soe-eligibility-v1")
         ),
         enabled_channels=channels,
+        temporal_credit_mode=str(snapshot.get("temporal_credit_mode", "eager")),
     )
     probe.restore(snapshot)
     return probe
@@ -93,8 +97,17 @@ def _capture_exchange_transaction(adapter) -> dict:
     checkpoint = getattr(runtime, "checkpoint", None)
     if not callable(checkpoint):
         raise TypeError("persistent native runtime must expose checkpoint()")
+    profiler = getattr(adapter, "profiler", None)
+    started = perf_counter() if profiler is not None else 0.0
+    native_state = checkpoint()
+    if profiler is not None:
+        profiler.record("native_checkpoint", perf_counter() - started, operations=1)
+    started = perf_counter() if profiler is not None else 0.0
+    native_copy = copy.deepcopy(native_state)
+    if profiler is not None:
+        profiler.record("checkpoint_wrapper_copy", perf_counter() - started, operations=1)
     return {
-        "native": copy.deepcopy(checkpoint()),
+        "native": native_copy,
         "soe_banks": _memory_snapshots(adapter.bridge),
         "readouts": [readout.snapshot() for readout in adapter.readouts],
         "ticks": adapter.ticks,
@@ -438,6 +451,7 @@ class HLBAdapter:
     def __init__(self, bridge: SOEHierarchyBridge, *, capacity: int = 8192,
                  ridge: float = 1e-6):
         self.bridge = bridge
+        self.profiler = None
         self.store = CanonicalRelationStore(capacity)
         # Source-event journal is append-only and intentionally outside model rollback.
         self.evidence = EvidenceStore(capacity=capacity)
@@ -555,13 +569,23 @@ class HLBAdapter:
         """Merge a journal during storage recovery without deleting newer local evidence."""
         self.evidence.merge_snapshot(state)
 
+    @profiled_method("hlb_relation_lookup")
     def query(self, start: Entity, relation_path: Sequence[RelationType], *,
               context: str | None, query_time: float, observation_cutoff: float,
               max_event_gap: float | None = None) -> tuple[CompositionWitness, ...]:
+        profiler = getattr(self, "profiler", None)
+        started = perf_counter() if profiler is not None else 0.0
         records = self.store.records(cutoff=observation_cutoff)
+        if profiler is not None:
+            profiler.record("hlb_relation_index_scan", perf_counter() - started,
+                            records_considered=len(self.store._records), records_returned=len(records))
         query = CompositionQuery(start, tuple(relation_path), context, query_time,
                                  observation_cutoff, max_event_gap=max_event_gap)
+        started = perf_counter() if profiler is not None else 0.0
         witnesses = compose_paths(records, query).witnesses
+        if profiler is not None:
+            profiler.record("hlb_path_composition", perf_counter() - started,
+                            records_returned=len(records), witnesses=len(witnesses))
         if not witnesses:
             self.abstentions += 1
         return witnesses

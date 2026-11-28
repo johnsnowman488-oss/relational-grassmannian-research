@@ -10,9 +10,13 @@ from dataclasses import dataclass, field
 from enum import Enum
 from copy import deepcopy
 from typing import Any, Callable, Iterable, Mapping, Sequence
+from time import perf_counter
 import hashlib
 import json
 import math
+from time import perf_counter
+
+from rgm.leptograph.m4.runtime_profile import profiled_method
 
 import numpy as np
 
@@ -134,11 +138,13 @@ class PredictionScore:
 class PredictionJournal:
     """Append-only forecast journal with post-cutoff target eligibility."""
     def __init__(self) -> None:
+        self.profiler = None
         self._predictions: dict[str, Prediction] = {}
         self._scores: dict[str, PredictionScore] = {}
         self._active_by_target: dict[tuple[str, str], str] = {}
         self._transaction_log: list[tuple] | None = None
 
+    @profiled_method("prediction_journaling")
     def issue(self, prediction: Prediction) -> None:
         if prediction.status is not PredictionStatus.ISSUED:
             raise ValueError("new predictions must start in ISSUED state")
@@ -151,6 +157,7 @@ class PredictionJournal:
         self._predictions[prediction.prediction_id] = prediction
         self._active_by_target[target_key] = prediction.prediction_id
 
+    @profiled_method("prediction_journaling")
     def score(self, prediction_id: str, target: TargetObservation,
               schema: TargetSchema, *, evaluated_tick: int) -> PredictionScore:
         prediction = self._predictions[prediction_id]
@@ -319,6 +326,7 @@ class PredictionJournal:
                 raise RuntimeError(f"unknown prediction transaction change: {kind}")
         self._transaction_log = None
 
+    @profiled_method("prediction_journal_checkpoint")
     def snapshot(self) -> dict:
         return {
             "predictions": [
@@ -328,6 +336,7 @@ class PredictionJournal:
             "scores": [s.__dict__ for _, s in sorted(self._scores.items())],
         }
 
+    @profiled_method("prediction_journal_restore")
     def restore(self, state: Mapping) -> None:
         predictions = {}
         for item in state.get("predictions", ()):
@@ -445,6 +454,7 @@ class EligibilityLedger:
         self._last_tick = -1
         self._transaction_log: dict | None = None
         self._transaction_tick: int | None = None
+        self.profiler = None
 
     def _record_before_change(self, key):
         if self._transaction_log is not None and key not in self._transaction_log:
@@ -519,19 +529,39 @@ class EligibilityLedger:
         self._channel_index.clear()
         self._last_tick = int(tick)
 
-    def values(self, *, prediction_cutoff_tick: int,
-               channels: Iterable[str] | None = None) -> dict[tuple[str, str, str], float]:
+    def iter_values(self, *, prediction_cutoff_tick: int,
+                    channels: Iterable[str] | None = None):
+        """Yield cutoff-visible eligibility in canonical key order without a dict."""
+        started = perf_counter() if self.profiler is not None else 0.0
         if channels is None:
             keys = self._states.keys()
+            scanned = len(self._states)
         else:
             selected = set(str(channel) for channel in channels)
             keys = set().union(*(self._channel_index.get(channel, set()) for channel in selected)) if selected else set()
-        return {
-            key: value for key in sorted(keys)
-            if (state := self._states.get(key)) is not None
-            and state.event.observed_tick <= prediction_cutoff_tick
-            and abs(value := self._effective_value(state)) > self.minimum_magnitude
-        }
+            scanned = len(keys)
+        returned = 0
+        try:
+            for key in sorted(keys):
+                state = self._states.get(key)
+                if state is None or state.event.observed_tick > prediction_cutoff_tick:
+                    continue
+                value = self._effective_value(state)
+                if abs(value) <= self.minimum_magnitude:
+                    continue
+                returned += 1
+                yield key, value
+        finally:
+            if self.profiler is not None:
+                self.profiler.record("eligibility_scans", perf_counter() - started,
+                                     entries_scanned=scanned, entries_returned=returned)
+
+    def values(self, *, prediction_cutoff_tick: int,
+               channels: Iterable[str] | None = None) -> dict[tuple[str, str, str], float]:
+        """Materialised compatibility API; learning can consume iter_values lazily."""
+        return dict(self.iter_values(
+            prediction_cutoff_tick=prediction_cutoff_tick, channels=channels,
+        ))
 
     def expire(self, *, before_tick: int) -> tuple[tuple[str, str, str], ...]:
         removed = tuple(sorted(
@@ -545,13 +575,17 @@ class EligibilityLedger:
         return removed
 
     def snapshot(self) -> dict:
+        # Preserve the raw value/last_tick pair. Normalising to the current tick
+        # introduces a different floating-point multiplication grouping after
+        # restore (x * decay**a) * decay**b versus x * decay**(a+b), violating
+        # bitwise checkpoint continuation.
         return {
-            "schema": 1, "decay": self.decay, "capacity": self.capacity,
+            "schema": 2, "decay": self.decay, "capacity": self.capacity,
             "config_fingerprint": self.config_fingerprint,
             "minimum_magnitude": self.minimum_magnitude, "last_tick": self._last_tick,
             "states": [
-                {"event": state.event.__dict__, "value": self._effective_value(state),
-                 "last_tick": self._effective_tick(state)}
+                {"event": state.event.__dict__, "value": state.value,
+                 "last_tick": state.last_tick}
                 for _, state in sorted(self._states.items())
             ],
         }
@@ -559,11 +593,13 @@ class EligibilityLedger:
     def restore(self, snapshot: Mapping) -> None:
         if self._transaction_log is not None:
             raise RuntimeError("cannot restore eligibility during an active transaction")
-        if (snapshot.get("schema") != 1 or snapshot.get("decay") != self.decay
+        schema = snapshot.get("schema")
+        if (schema not in {1, 2} or snapshot.get("decay") != self.decay
             or snapshot.get("capacity") != self.capacity
             or snapshot.get("config_fingerprint") != self.config_fingerprint
             or snapshot.get("minimum_magnitude") != self.minimum_magnitude):
             raise ValueError("eligibility snapshot configuration mismatch")
+        snapshot_tick = int(snapshot["last_tick"])
         states = {}
         for item in snapshot["states"]:
             event = EligibilityEvent(**item["event"])
@@ -580,7 +616,7 @@ class EligibilityLedger:
         self._channel_index = {}
         for key, state in states.items():
             self._channel_index.setdefault(state.event.channel, set()).add(key)
-        self._last_tick = int(snapshot["last_tick"])
+        self._last_tick = snapshot_tick
 
 def replay_eligibility(events: Sequence[EligibilityEvent], *, decay: float,
                        capacity: int, config_fingerprint: str,
@@ -939,6 +975,7 @@ class TemporalCreditLearner:
         self.learning_rate = float(learning_rate)
         self.weights: dict[str, float] = {}
         self._transaction_log: dict[str, tuple[bool, float | None]] | None = None
+        self.profiler = None
 
     def begin_transaction(self) -> None:
         if self._transaction_log is not None:
@@ -960,16 +997,25 @@ class TemporalCreditLearner:
                 self.weights.pop(key, None)
         self._transaction_log = None
 
-    def update(self, error: float, eligibility: Mapping[tuple[str, str, str], float]) -> None:
+    def update(self, error: float, eligibility: Mapping[tuple[str, str, str], float] | Iterable[tuple[tuple[str, str, str], float]]) -> None:
         if not math.isfinite(error) or error < 0:
             raise ValueError("temporal error must be finite and non-negative")
         if error == 0:
             return
-        for (event_id, feature_id, channel), trace in sorted(eligibility.items()):
+        started = perf_counter() if self.profiler is not None else 0.0
+        # Materialised mappings retain the historical sorted path. Lazy ledger
+        # streams are already yielded in the same canonical order.
+        items = sorted(eligibility.items()) if isinstance(eligibility, Mapping) else eligibility
+        entries = 0
+        for (event_id, feature_id, channel), trace in items:
+            entries += 1
             key = json.dumps((event_id, feature_id, channel), separators=(",", ":"))
             if self._transaction_log is not None and key not in self._transaction_log:
                 self._transaction_log[key] = (key in self.weights, self.weights.get(key))
             self.weights[key] = self.weights.get(key, 0.0) - self.learning_rate * error * float(trace)
+        if self.profiler is not None:
+            self.profiler.record("temporal_credit_updates", perf_counter() - started,
+                                 eligibility_entries=entries, weight_count=len(self.weights))
 
     def snapshot(self) -> dict:
         return {"learning_rate": self.learning_rate, "weights": dict(sorted(self.weights.items()))}
@@ -1124,7 +1170,11 @@ class LearningRuntime:
     """
     def __init__(self, *, eligibility_decay: float = 0.9, eligibility_capacity: int = 4096,
                  eligibility_config_fingerprint: str = "h1-soe-eligibility-v1",
-                 enabled_channels: Iterable[ErrorChannel] | None = None):
+                 enabled_channels: Iterable[ErrorChannel] | None = None, profiler=None,
+                 temporal_credit_mode: str = "eager"):
+        if temporal_credit_mode not in {"eager", "lazy"}:
+            raise ValueError("temporal_credit_mode must be eager or lazy")
+        self.temporal_credit_mode = temporal_credit_mode
         self.enabled_channels = frozenset(ErrorChannel) if enabled_channels is None else frozenset(enabled_channels)
         if any(not isinstance(channel, ErrorChannel) for channel in self.enabled_channels):
             raise ValueError("enabled_channels must contain ErrorChannel values")
@@ -1134,7 +1184,9 @@ class LearningRuntime:
             "next_event_role_pattern": TargetSchema("next_event_role_pattern", Level.L1, "relation", 1, "exact_match"),
             "next_context": TargetSchema("next_context", Level.L2, "categorical", 1, "accuracy"),
         }
+        self.profiler = profiler
         self.predictions = PredictionJournal()
+        self.predictions.profiler = profiler
         self.level0 = Level0FeaturePredictor()
         self.relations = SemanticRelationLearner()
         self.event_roles = NaryEventRoleLearner()
@@ -1143,6 +1195,8 @@ class LearningRuntime:
         self.temporal_credit = TemporalCreditLearner()
         self.eligibility = EligibilityLedger(decay=eligibility_decay, capacity=eligibility_capacity,
                                              config_fingerprint=eligibility_config_fingerprint)
+        self.eligibility.profiler = profiler
+        self.temporal_credit.profiler = profiler
         self.error_router = ErrorRouter([
             route for route in (
                 ParameterRoute("temporal_eligibility", frozenset({ErrorChannel.TEMPORAL})),
@@ -1415,7 +1469,10 @@ class LearningRuntime:
             "eligibility_channels": None if channels is None else list(channels),
             "learn": bool(learn),
         })
-        values = self.eligibility.values(prediction_cutoff_tick=tick, channels=channels)
+        values = (
+            self.eligibility.values(prediction_cutoff_tick=tick, channels=channels)
+            if self.temporal_credit_mode == "eager" else None
+        )
         self.last_signals = LearningSignals(
             temporal=float(error), relational=self.last_signals.relational,
             abstraction=self.last_signals.abstraction, task=self.last_signals.task,
@@ -1423,6 +1480,10 @@ class LearningRuntime:
         )
         routed = self.error_router.route(self.last_signals)
         if learn and "temporal_eligibility" in routed:
+            if self.temporal_credit_mode == "lazy":
+                values = self.eligibility.iter_values(
+                    prediction_cutoff_tick=tick, channels=channels,
+                )
             self.temporal_credit.update(float(error), values)
 
     def observe_task_error(self, task_key: str, error: float, *, learn: bool = True) -> None:
@@ -1451,6 +1512,7 @@ class LearningRuntime:
         if learn and "task_outcome_learner" in routed:
             self.task_outcomes.observe_error(task_key, target)
 
+    @profiled_method("learning_transaction_checkpoint")
     def transaction_checkpoint(self) -> dict[str, Any]:
         """Capture rollback-scoped state without copying append-only histories."""
         self.predictions.begin_transaction()
@@ -1493,10 +1555,12 @@ class LearningRuntime:
         self.last_signals = state["last_signals"]
         self._last_issue_context = deepcopy(state["last_issue_context"])
 
+    @profiled_method("learning_checkpoint")
     def snapshot(self) -> dict:
         return {
             "schema": "h1-learning-runtime-v1",
             "enabled_channels": sorted(channel.value for channel in self.enabled_channels),
+            "temporal_credit_mode": self.temporal_credit_mode,
             "predictions": self.predictions.snapshot(),
             "level0": self.level0.snapshot(),
             "relations": self.relations.snapshot(),
@@ -1513,9 +1577,13 @@ class LearningRuntime:
             "integrity_failures": list(self.last_signals.integrity_failures),
         }
 
+    @profiled_method("learning_restore")
     def restore(self, state: Mapping, *, preserve_observations: bool = False) -> None:
         if state.get("schema") != "h1-learning-runtime-v1":
             raise ValueError("learning runtime checkpoint schema mismatch")
+        saved_mode = state.get("temporal_credit_mode")
+        if saved_mode is not None and saved_mode != self.temporal_credit_mode:
+            raise ValueError("learning temporal-credit mode mismatch")
         if frozenset(state.get("enabled_channels", ())) != frozenset(c.value for c in self.enabled_channels):
             raise ValueError("learning ablation configuration mismatch")
         local_journal = list(self._observation_journal)
@@ -1585,8 +1653,12 @@ class LearningRuntime:
                     if item["kind"] == "level0" and "temporal_feature_predictor" in routed:
                         self.level0.update(item["value"])
                     if item["kind"] == "level0" and "temporal_eligibility" in routed:
-                        self.temporal_credit.update(error, self.eligibility.values(
-                            prediction_cutoff_tick=int(item["tick"])))
+                        eligibility = (
+                            self.eligibility.values(prediction_cutoff_tick=int(item["tick"]))
+                            if self.temporal_credit_mode == "eager"
+                            else self.eligibility.iter_values(prediction_cutoff_tick=int(item["tick"]))
+                        )
+                        self.temporal_credit.update(error, eligibility)
                     if item["kind"] == "relation" and "semantic_relation_learner" in routed:
                         self.relations._counter.observe(
                             self.relations._key(item["context"]), item["value"])
@@ -1614,10 +1686,11 @@ class LearningRuntime:
                     # Backward-compatible replay of pre-v1.3 journal records.
                     self.task_outcomes.observe_error(item["task_key"], item["error"])
             elif item["kind"] == "temporal_error":
-                values = self.eligibility.values(prediction_cutoff_tick=int(item["tick"]))
-                if item.get("eligibility_channels") is not None:
-                    allowed = set(item["eligibility_channels"])
-                    values = {key: trace for key, trace in values.items() if key[2] in allowed}
+                channels = item.get("eligibility_channels")
+                values = (
+                    self.eligibility.values(prediction_cutoff_tick=int(item["tick"]), channels=channels)
+                    if self.temporal_credit_mode == "eager" else None
+                )
                 current = self.last_signals.as_dict()
                 current["temporal"] = float(item["error"])
                 signals = LearningSignals(
@@ -1628,6 +1701,10 @@ class LearningRuntime:
                 self.last_signals = signals
                 routed = self.error_router.route(signals)
                 if item.get("learn", True) and "temporal_eligibility" in routed:
+                    if self.temporal_credit_mode == "lazy":
+                        values = self.eligibility.iter_values(
+                            prediction_cutoff_tick=int(item["tick"]), channels=channels,
+                        )
                     self.temporal_credit.update(float(item["error"]), values)
             elif item["kind"] == "episode_boundary":
                 self.eligibility.reset(tick=int(item["tick"]))

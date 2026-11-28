@@ -161,3 +161,21 @@ The choice should be workload-conditional if the trade-off persists. HLA remains
 - Compiled-runtime campaign and smoke workflows are linked in the H1 execution ledger.
 
 **Final H1 architecture disposition:** both HLA and HLB pass the current implementation and execution gates. HLB has a demonstrated persistence advantage in the no-replay condition; HLA provides the no-store alternative. Keep both. The next selection decision is empirical and workload-dependent, not a theoretical winner declaration.
+
+
+---
+
+## 6. Subsequent programme direction — integrated Leptograph capabilities
+
+**Notice date:** 2026-11-28  
+**Status:** proposed research direction; does not revise the H1 findings or select a universal architecture.
+
+The H1 findings remain unchanged: HLA and HLB are workload-conditional alternatives. The next research objective is to develop a shared Leptograph learning architecture that can acquire, retain, compose, update and retrieve structured knowledge across tasks and over continued experience, rather than adding task-specific solvers.
+
+The companion [Integrated Leptograph Capability Ledger v1.0](HLG_INTEGRATED_LEPTOGRAPH_CAPABILITY_LEDGER_v1_0.md) now records the capability register, promotion scale, evidence gaps, Task 11 contract hypothesis, runtime gates and task progression.
+
+The critical design distinction to test is between (a) direct source-observed state updates, (b) learned temporal/relational predictions, (c) retrieval at the query cutoff, and (d) answer/witness production. Directly observed state should not be made inaccessible merely because a global learned transition model cannot predict it. This is a proposed contract principle, not a result and not an amendment to the frozen Task 11 protocol.
+
+The future programme will test foundational entity/event capabilities (Tasks 3/5), entity-specific temporal state (Task 11), temporal composition (Task 14), and spatial/path composition (Task 19), with Tasks 2/4 as controls. Cross-task transfer, continual retention, interference, resource scaling and sealed generated challenges require independent evidence. No capability is promoted by a task-specific deterministic executor or baseline alone.
+
+The H1 result table and conclusions above remain historical and authoritative for their stated scope. The capability ledger is an organising research record, not a retroactive expansion of H1 claims.

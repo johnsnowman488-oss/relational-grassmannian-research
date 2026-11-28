@@ -7,6 +7,7 @@ labels are not accepted by this module.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from time import perf_counter
 from typing import Any
 
 from rgm.experiments.babi_expansion_adapters import (
@@ -131,10 +132,22 @@ def predict_task11_from_learned_state(
             # store. These records are learned transitions, not durable source
             # evidence. The model store is fit-only during validation.
             subject = Entity(f"{query.entity}|{previous_key}", "entity_state")
+            profiler = getattr(adapter, "profiler", None)
+            lookup_started = perf_counter() if profiler is not None else 0.0
+            subject_records = adapter.store.by_subject(1, subject, cutoff=1e300)
+            if profiler is not None:
+                profiler.record("hlb_relation_index_scan", perf_counter() - lookup_started,
+                                records_considered=len(adapter.store._records),
+                                subject_candidates=len(subject_records))
+            filter_started = perf_counter() if profiler is not None else 0.0
             matches = [
-                record for record in adapter.store.by_subject(1, subject, cutoff=1e300)
+                record for record in subject_records
                 if record.relation_type.name == "task11_location_transition"
             ]
+            if profiler is not None:
+                profiler.record("hlb_relation_filter", perf_counter() - filter_started,
+                                subject_candidates=len(subject_records),
+                                transition_matches=len(matches))
             predicted_locations = {record.object.entity_id for record in matches}
             if len(predicted_locations) == 1:
                 model_context = f"location:{next(iter(predicted_locations))}"
