@@ -59,16 +59,22 @@ def _phase(stories) -> dict:
     story_ids = [story.story_id for story in stories]
     query_ids = [query.query_id for story in stories for query in story.queries]
     event_ids = [event.event_id for story in stories for event in story.events]
+    query_story_ids = [story.story_id for story in stories for _query in story.queries]
+    event_story_ids = [story.story_id for story in stories for _event in story.events]
     return {
         "story_ids": story_ids,
         "query_ids": query_ids,
         "event_ids": event_ids,
+        "query_story_ids": query_story_ids,
+        "event_story_ids": event_story_ids,
         "story_count": len(story_ids),
         "query_count": len(query_ids),
         "event_count": sum(len(story.events) for story in stories),
         "story_ids_sha256": _sha_bytes("\n".join(story_ids).encode()),
         "query_ids_sha256": _sha_bytes("\n".join(query_ids).encode()),
         "event_ids_sha256": _sha_bytes("\n".join(event_ids).encode()),
+        "query_story_ids_sha256": _sha_bytes("\n".join(query_story_ids).encode()),
+        "event_story_ids_sha256": _sha_bytes("\n".join(event_story_ids).encode()),
     }
 
 
