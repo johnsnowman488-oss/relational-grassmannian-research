@@ -45,7 +45,9 @@ def test_wave2_warm_online_split_is_deterministic_disjoint_and_source_ordered():
     assert set(row.story_id for row in warm_a).isdisjoint(
         row.story_id for row in online_a
     )
-    assert [row.story_id for row in warm_a + online_a] != []
+    positions = {row.story_id: index for index, row in enumerate(stories)}
+    assert [positions[row.story_id] for row in warm_a] == sorted(positions[row.story_id] for row in warm_a)
+    assert [positions[row.story_id] for row in online_a] == sorted(positions[row.story_id] for row in online_a)
 
 
 def test_common_grounder_handles_multiple_entities_without_cross_binding():
