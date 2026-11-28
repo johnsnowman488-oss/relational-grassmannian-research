@@ -20,12 +20,18 @@ def _event(tick, index):
     )
 
 
+def _model_snapshot(runtime):
+    state = runtime.snapshot()
+    state.pop("temporal_credit_mode", None)
+    return state
+
+
 def _pair_step(eager, lazy, tick):
     for index in range(4):
         event = _event(tick, index)
         eager.observe_eligibility(event)
         lazy.observe_eligibility(event)
-        assert eager.snapshot() == lazy.snapshot()
+        assert _model_snapshot(eager) == _model_snapshot(lazy)
 
     eager.advance_temporal(tick)
     lazy.advance_temporal(tick)
@@ -43,7 +49,7 @@ def test_lazy_temporal_credit_matches_eager_after_every_event():
     for tick in range(1, 25):
         _pair_step(eager, lazy, tick)
 
-    assert eager.snapshot() == lazy.snapshot()
+    assert _model_snapshot(eager) == _model_snapshot(lazy)
     assert eager.temporal_credit.snapshot() == lazy.temporal_credit.snapshot()
 
 
@@ -74,7 +80,7 @@ def test_lazy_temporal_credit_checkpoint_restore_and_continuation_are_exact():
     for tick in range(1, 12):
         _pair_step(eager, lazy, tick)
 
-    checkpoint = eager.snapshot()
+    checkpoint = lazy.snapshot()
     restored_lazy = LearningRuntime(
         eligibility_capacity=256, temporal_credit_mode="lazy",
     )
@@ -89,7 +95,7 @@ def test_lazy_temporal_credit_checkpoint_restore_and_continuation_are_exact():
         restored_lazy.observe_eligibility(_event(tick, 3))
         restored_lazy.advance_temporal(tick)
         restored_lazy.observe_temporal_error(0.125 * tick, tick=tick, learn=True)
-        assert restored_lazy.snapshot() == eager.snapshot()
+        assert _model_snapshot(restored_lazy) == _model_snapshot(eager)
 
 
 def test_lazy_eligibility_stream_is_identical_to_materialised_values():
