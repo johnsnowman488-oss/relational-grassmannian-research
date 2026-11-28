@@ -82,3 +82,67 @@ def test_observed_state_abstains_on_later_ambiguous_pronoun():
     result = predict_task11_from_observed_state(story, query)
     assert result.prediction.abstained is True
     assert result.prediction.reason == "ambiguous_entity_mention_after_last_grounded_state"
+
+
+def test_common_grounder_resolves_only_unique_prior_compatible_anchor():
+    from rgm.leptograph.m4.observations import (
+        ConservativeMentionGrounder, MentionObservation,
+    )
+    result = ConservativeMentionGrounder.resolve((
+        MentionObservation("m1", "Mary", False, 1, "s#line=1", "female"),
+        MentionObservation("m2", "John", False, 2, "s#line=2", "male"),
+        MentionObservation("m3", "she", True, 3, "s#line=3", "female"),
+    ))
+    assert [(row.event_id, row.entity_id, row.antecedent_event_id)
+            for row in result.bindings] == [
+        ("m1", "mary", "m1"),
+        ("m2", "john", "m2"),
+        ("m3", "mary", "m1"),
+    ]
+    assert result.unresolved == ()
+
+
+def test_common_grounder_quarantines_ambiguous_pronoun_without_recency_tiebreak():
+    from rgm.leptograph.m4.observations import (
+        ConservativeMentionGrounder, MentionObservation,
+    )
+    result = ConservativeMentionGrounder.resolve((
+        MentionObservation("m1", "Mary", False, 1, "s#line=1", "female"),
+        MentionObservation("m2", "Sandra", False, 2, "s#line=2", "female"),
+        MentionObservation("m3", "she", True, 3, "s#line=3", "female"),
+    ))
+    assert len(result.bindings) == 2
+    assert result.unresolved[0].reason == "ambiguous_gender_candidates"
+    assert result.unresolved[0].candidate_entity_ids == ("mary", "sandra")
+    assert result.has_ambiguous_mention_after("mary", 1)
+    assert result.has_ambiguous_mention_after("sandra", 2)
+
+
+def test_observed_state_ledger_snapshot_restores_into_fresh_instance():
+    from rgm.leptograph.m4.observations import (
+        ObservedStateLedger, ObservedStateRecord,
+    )
+    original = ObservedStateLedger((
+        ObservedStateRecord("story-1", "mary", "kitchen", 1, "m1", "s#line=1"),
+        ObservedStateRecord("story-1", "mary", "office", 3, "m3", "s#line=3"),
+    ))
+    restored = ObservedStateLedger.from_snapshot(original.snapshot())
+    assert restored.snapshot() == original.snapshot()
+    before_update = restored.retrieve("story-1", "mary", cutoff=3)
+    assert before_update.value == "kitchen"
+    after_update = restored.retrieve("story-1", "mary", cutoff=4)
+    assert after_update.value == "office"
+    assert after_update.witness_event_ids == ("m3",)
+
+
+def test_observed_state_ledger_abstains_on_conflicting_latest_observations():
+    from rgm.leptograph.m4.observations import (
+        ObservedStateLedger, ObservedStateRecord,
+    )
+    ledger = ObservedStateLedger((
+        ObservedStateRecord("story-1", "mary", "office", 3, "m3", "s#line=3"),
+        ObservedStateRecord("story-1", "mary", "kitchen", 3, "m4", "s#line=4"),
+    ))
+    result = ledger.retrieve("story-1", "mary", cutoff=4)
+    assert result.abstained is True
+    assert result.reason == "conflicting_observations_at_latest_time"
