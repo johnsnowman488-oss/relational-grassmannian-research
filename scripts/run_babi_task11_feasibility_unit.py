@@ -429,6 +429,12 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
             evaluation_learned = evaluate_task11_predictions(
                 validation, decisions_learned, validation_labels,
             )
+            # Lane C is scored in its own frozen baseline module, after
+            # candidate predictions are immutable and on the identical queries.
+            baseline_report = evaluate_baselines(
+                validation, validation_labels, evaluate_labels=True,
+            )
+            evaluation_baselines = baseline_report["task_results"]["11"]
 
         elapsed = time.perf_counter() - started
         _, python_peak = tracemalloc.get_traced_memory()
