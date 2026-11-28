@@ -1,3 +1,4 @@
+from pathlib import Path
 from types import SimpleNamespace
 import inspect
 
@@ -130,3 +131,15 @@ def test_common_grounder_accepts_finite_runtime_clock_ticks():
         MentionObservation("m2", "she", True, 2.0, "s#line=2", "female"),
     ))
     assert [row.entity_id for row in result.bindings] == ["mary", "mary"]
+
+
+
+def test_wave2_workflow_defaults_to_preflight_only_and_requires_protocol_approval():
+    workflow = Path(".github/workflows/task11-wave2-feasibility.yml").read_text()
+    protocol = Path(
+        "docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md"
+    ).read_text()
+    assert "default: false" in workflow
+    assert "if: inputs.authorize_pilot &&" in workflow
+    assert "grep -Eq '^\\*\\*Status:\\*\\* APPROVED'" in workflow
+    assert "**Status:** DRAFT" in protocol
