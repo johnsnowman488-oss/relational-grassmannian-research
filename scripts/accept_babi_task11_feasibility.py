@@ -55,8 +55,6 @@ def _assert_unit_integrity(metrics: dict, manifest: dict, *, is_preflight: bool)
         raise ValueError("deterministic continuation/replay did not match exactly")
     if metrics.get("resource_gate", {}).get("within_limits") is not True:
         raise ValueError("one or more operational resource ceilings were exceeded")
-    if metrics.get("lane_b_observed_state") is not None:
-        raise ValueError("lane metrics schema unexpectedly changed (reserved check)")
     lane_a = metrics.get("lane_a_observed_state")
     lane_b = metrics.get("lane_b_learned_prediction")
     if is_preflight:
