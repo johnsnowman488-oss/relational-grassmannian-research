@@ -206,9 +206,7 @@ class ObservedStateLedger:
                 record.source_event_id for record in latest
             )), latest_time, True, "conflicting_observations_at_latest_time")
         value = next(iter(values))
-        witnesses = tuple(sorted(
-            record.source_event_id for record in visible if record.value == value
-        ))
+        witnesses = tuple(sorted(record.source_event_id for record in latest))
         return ObservedStateResult(value, witnesses, latest_time, False)
 
     def snapshot(self) -> dict:
