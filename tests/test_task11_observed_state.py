@@ -147,3 +147,27 @@ def test_observed_state_ledger_abstains_on_conflicting_latest_observations():
     result = ledger.retrieve("story-1", "mary", cutoff=4)
     assert result.abstained is True
     assert result.reason == "conflicting_observations_at_latest_time"
+
+
+def test_observed_state_predictor_accepts_finite_runtime_clock_ticks():
+    story = ExpansionStory("task11/validation/runtime-clock", 11, (
+        Task11MentionEvent("m1", "Mary", False, "kitchen", 1.25,
+                           "validation#story=runtime#line=1", "female"),
+        Task11MentionEvent("m2", "Mary", False, "office", 3.75,
+                           "validation#story=runtime#line=2", "female"),
+    ), ())
+    query = ExpansionQuery("q-runtime", 11, 4.5, "validation#runtime#4.5", entity="mary")
+    result = predict_task11_from_observed_state(story, query)
+    assert result.prediction.abstained is False
+    assert result.prediction.answer == "office"
+    assert result.prediction.witness_event_ids == ("m2",)
+
+
+def test_observed_state_ledger_rejects_nonfinite_and_boolean_timestamps():
+    from rgm.leptograph.m4.observations import ObservedStateLedger, ObservedStateRecord
+    for invalid in (True, float("nan"), float("inf"), float("-inf")):
+        ledger = ObservedStateLedger()
+        with pytest.raises(TypeError, match="finite real source time"):
+            ledger.append(ObservedStateRecord(
+                "story", "mary", "kitchen", invalid, "event", "source#line=1",
+            ))
