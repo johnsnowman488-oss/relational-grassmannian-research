@@ -13,6 +13,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 import hashlib
 import json
 import math
+from time import perf_counter
 
 from rgm.leptograph.m4.runtime_profile import profiled_method
 
@@ -527,7 +528,7 @@ class EligibilityLedger:
 
     def values(self, *, prediction_cutoff_tick: int,
                channels: Iterable[str] | None = None) -> dict[tuple[str, str, str], float]:
-        started = __import__("time").perf_counter() if self.profiler is not None else 0.0
+        started = perf_counter() if self.profiler is not None else 0.0
         if channels is None:
             keys = self._states.keys()
             scanned = len(self._states)
