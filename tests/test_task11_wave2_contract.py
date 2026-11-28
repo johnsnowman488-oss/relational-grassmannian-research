@@ -140,6 +140,12 @@ def test_wave2_workflow_defaults_to_preflight_only_and_requires_protocol_approva
         "docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md"
     ).read_text()
     assert "default: false" in workflow
-    assert "if: inputs.authorize_pilot &&" in workflow
+    assert (
+        "if: github.event_name == 'workflow_dispatch' && inputs.authorize_pilot &&"
+    ) in workflow
+    assert (
+        "if: always() && github.event_name == 'workflow_dispatch' && "
+        "inputs.authorize_pilot &&"
+    ) in workflow
     assert r"grep -Eq '^\*\*Status:\*\* APPROVED'" in workflow
     assert "**Status:** DRAFT" in protocol
