@@ -71,7 +71,7 @@ def test_lazy_temporal_credit_rollback_is_exact():
     lazy.rollback_transaction(lazy_tx)
     assert eager.snapshot() == eager_before
     assert lazy.snapshot() == lazy_before
-    assert eager.snapshot() == lazy.snapshot()
+    assert _model_snapshot(eager) == _model_snapshot(lazy)
 
 
 def test_lazy_temporal_credit_checkpoint_restore_and_continuation_are_exact():
