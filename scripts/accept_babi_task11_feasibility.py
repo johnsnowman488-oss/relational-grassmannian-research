@@ -20,7 +20,42 @@ def _load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _assert_unit_integrity(metrics: dict, manifest: dict, *, is_preflight: bool) -> None:
+def _verify_payload_checksums(unit_dir: Path) -> None:
+    checksum_path = unit_dir / "sha256sums.txt"
+    if not checksum_path.is_file():
+        raise ValueError(f"{unit_dir}: checksum manifest is missing")
+    listed = set()
+    for line in checksum_path.read_text(encoding="utf-8").splitlines():
+        if "  " not in line:
+            raise ValueError(f"{unit_dir}: malformed checksum row")
+        expected, name = line.split("  ", 1)
+        target = unit_dir / name
+        if name in {"sha256sums.txt", "per-run-metrics.json"} or not target.is_file():
+            raise ValueError(f"{unit_dir}: checksum refers to an invalid artifact {name}")
+        import hashlib
+        if hashlib.sha256(target.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"{unit_dir}: artifact checksum mismatch for {name}")
+        listed.add(name)
+    actual = {
+        path.name for path in unit_dir.iterdir()
+        if path.is_file() and path.name not in {"sha256sums.txt", "per-run-metrics.json"}
+    }
+    if listed != actual:
+        raise ValueError(f"{unit_dir}: checksum manifest does not cover the complete payload")
+
+
+def _read_jsonl(path: Path) -> list[dict]:
+    if not path.is_file():
+        raise ValueError(f"missing evidence journal: {path.name}")
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            rows.append(json.loads(line))
+    return rows
+
+
+def _assert_unit_integrity(unit_dir: Path, metrics: dict, manifest: dict,
+                           *, is_preflight: bool) -> None:
     if metrics.get("status") != "COMPLETE":
         raise ValueError(f"{metrics.get('run_key')}: unit did not complete resource/integrity gates")
     if metrics.get("source_sha256") != manifest["source"]["sha256"]:
@@ -55,11 +90,50 @@ def _assert_unit_integrity(metrics: dict, manifest: dict, *, is_preflight: bool)
         raise ValueError("deterministic continuation/replay did not match exactly")
     if metrics.get("resource_gate", {}).get("within_limits") is not True:
         raise ValueError("one or more operational resource ceilings were exceeded")
+
+    config = _load(unit_dir / "per-run-config.json")
+    if config.get("run_key") != metrics.get("run_key"):
+        raise ValueError("per-run configuration and metric run keys differ")
+    if config.get("architecture") != metrics.get("architecture"):
+        raise ValueError("per-run configuration and metric architecture differ")
+    if config.get("condition") != metrics.get("condition"):
+        raise ValueError("per-run configuration and metric condition differ")
+    if config.get("seed") != metrics.get("seed"):
+        raise ValueError("per-run configuration and metric seed differ")
+    checkpoint = _load(unit_dir / "checkpoint-audit.json")
+    if checkpoint.get("checkpoint_exact_match") is not True:
+        raise ValueError("checkpoint audit does not confirm exact restore")
+    if checkpoint.get("transaction_rollback", {}).get("exact_match") is not True:
+        raise ValueError("checkpoint audit does not confirm exact transaction rollback")
+    if checkpoint.get("deterministic_continuation", {}).get("deterministic_exact_match") is not True:
+        raise ValueError("checkpoint audit does not confirm deterministic continuation")
+
+    prediction_rows = _read_jsonl(unit_dir / "prediction-journal.jsonl")
+    witness_rows = _read_jsonl(unit_dir / "witness-audit.jsonl")
+    expected_query_ids = manifest["validation"]["query_ids"]
+    observed_query_ids = [row.get("query_id") for row in prediction_rows]
+    witness_query_ids = [row.get("query_id") for row in witness_rows]
+    if observed_query_ids != expected_query_ids or len(set(observed_query_ids)) != 1000:
+        raise ValueError("prediction journal query ordering or population differs from manifest")
+    if witness_query_ids != expected_query_ids or len(witness_query_ids) != 1000:
+        raise ValueError("witness audit query ordering or population differs from manifest")
+    validation_event_ids = set(manifest["validation"]["event_ids"])
+    for row in prediction_rows:
+        for lane in ("observed_state", "learned_prediction"):
+            if lane not in row or "gold_answer" in row[lane]:
+                raise ValueError("prediction lane is missing or contains evaluator label material")
+            for field in ("witness_event_ids", "grounding_event_ids"):
+                if not set(row[lane].get(field, ())) <= validation_event_ids:
+                    raise ValueError("prediction references a source witness outside validation")
+    _verify_payload_checksums(unit_dir)
+
     lane_a = metrics.get("lane_a_observed_state")
     lane_b = metrics.get("lane_b_learned_prediction")
     if is_preflight:
         if metrics.get("run_kind") != "preflight":
             raise ValueError("resource-preflight artifact has the wrong run kind")
+        if (metrics.get("architecture"), metrics.get("condition")) != ("HLB", "full_learning"):
+            raise ValueError("resource preflight must be the dedicated HLB/full-learning workload")
         if metrics.get("validation_evaluator_labels_opened_after_predictions") != 0:
             raise ValueError("resource preflight opened evaluator labels")
         if lane_a is not None or lane_b is not None:
@@ -73,6 +147,10 @@ def _assert_unit_integrity(metrics: dict, manifest: dict, *, is_preflight: bool)
             raise ValueError("pilot must report separate Lane A and Lane B evaluations")
         if lane_a.get("query_count") != 1000 or lane_b.get("query_count") != 1000:
             raise ValueError("Lane A/B validation query counts differ from 1,000")
+        if lane_a.get("coreference_edge_metrics", {}).get("status") != "NOT_INDEPENDENTLY_EVALUABLE":
+            raise ValueError("pilot exceeds official Task 11 coreference label claim ceiling")
+        if lane_b.get("coreference_edge_metrics", {}).get("status") != "NOT_INDEPENDENTLY_EVALUABLE":
+            raise ValueError("Lane B exceeds official Task 11 coreference label claim ceiling")
 
 
 def lane_a_acceptance(evaluation: dict) -> dict:
@@ -110,7 +188,7 @@ def accept(manifest_path: Path, run_root: Path, output_path: Path) -> dict:
     if preflight_key not in found:
         raise ValueError("required separate resource-preflight artifact is missing")
     preflight_dir, preflight = found[preflight_key]
-    _assert_unit_integrity(preflight, manifest, is_preflight=True)
+    _assert_unit_integrity(preflight_dir, preflight, manifest, is_preflight=True)
 
     expected = {
         (row["architecture"], row["condition"]): row["run_key"]
@@ -125,7 +203,7 @@ def accept(manifest_path: Path, run_root: Path, output_path: Path) -> dict:
         if key not in found:
             raise ValueError(f"missing pilot unit {key}")
         unit_dir, metrics = found[key]
-        _assert_unit_integrity(metrics, manifest, is_preflight=False)
+        _assert_unit_integrity(unit_dir, metrics, manifest, is_preflight=False)
         if (metrics["architecture"], metrics["condition"]) != combination:
             raise ValueError(f"{key}: architecture/condition differs from manifest")
         config = _load(unit_dir / "per-run-config.json")
