@@ -1,0 +1,286 @@
+name: Task 11 Wave 2 observed-state architecture feasibility
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: task11-wave2-feasibility-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  contract-tests:
+    name: Full repository and Wave 2 contracts (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install research dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Compile isolated Wave 2 scripts
+        run: |
+          python -m py_compile \
+            scripts/prepare_babi_task11_feasibility.py \
+            scripts/run_babi_task11_feasibility_unit.py \
+            scripts/accept_babi_task11_feasibility.py
+      - name: Run complete repository test suite
+        run: python -m pytest -q
+
+  build-native:
+    name: Build pinned HLA/HLB native runtime
+    needs: [contract-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout pinned Aberconics C++ source
+        uses: actions/checkout@v4
+        with:
+          repository: johnsnowman488-oss/aberconics-framework
+          ref: 48228f8c326c0e8546855eb898d374453d705b77
+          path: vendor/aberconics-framework
+      - name: Verify pinned source commit
+        working-directory: vendor/aberconics-framework
+        run: test "$(git rev-parse HEAD)" = "48228f8c326c0e8546855eb898d374453d705b77"
+      - name: Configure and build native shared library
+        run: |
+          cmake -S "vendor/aberconics-framework/code/c++ core" \
+            -B "vendor/aberconics-framework/code/c++ core/build-shared" \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+            -DGFE_BUILD_TESTS=OFF -DGFE_BUILD_APPS=OFF
+          cmake --build "vendor/aberconics-framework/code/c++ core/build-shared" --parallel 2
+      - name: Verify and upload pinned native library
+        run: |
+          mkdir -p native
+          cp "vendor/aberconics-framework/code/c++ core/build-shared/libgfe_core.so" native/libgfe_core.so
+          test -s native/libgfe_core.so
+          sha256sum native/libgfe_core.so | tee native/libgfe_core.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: task11-wave2-native
+          path: native/
+          if-no-files-found: error
+          retention-days: 90
+
+  prepare:
+    name: Freeze Task 11 source, partitions and Wave 2 unit identities
+    needs: [contract-tests, build-native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install research dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Acquire Task 11 training source only
+        run: |
+          python scripts/freeze_babi_expansion_sources.py \
+            --tasks 11 --output data/babi-v1.2-expansion
+      - name: Download the pinned native library for manifest fingerprinting
+        uses: actions/download-artifact@v4
+        with:
+          name: task11-wave2-native
+          path: native
+      - name: Verify frozen native library
+        run: sha256sum -c native/libgfe_core.sha256
+      - name: Prepare new whole-story seed-953110 manifest
+        run: |
+          python scripts/prepare_babi_task11_feasibility.py \
+            --source-root data/babi-v1.2-expansion \
+            --protocol docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md \
+            --native-library native/libgfe_core.so \
+            --output-root artifacts/task11-wave2-plan
+      - name: Upload immutable source and manifest inputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: task11-wave2-inputs
+          path: |
+            data/babi-v1.2-expansion/qa11_basic-coreference_train.txt
+            data/babi-v1.2-expansion/source-audit.json
+            artifacts/task11-wave2-plan/task11-wave2-feasibility-manifest.json
+          if-no-files-found: error
+          retention-days: 90
+
+  resource-preflight:
+    name: Full-workload diagnostic preflight (HLB/full_learning, seed 953110)
+    needs: [prepare, build-native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout pinned Aberconics Python ABI
+        uses: actions/checkout@v4
+        with:
+          repository: johnsnowman488-oss/aberconics-framework
+          ref: 48228f8c326c0e8546855eb898d374453d705b77
+          path: vendor/aberconics-framework
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install research dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Download frozen Wave 2 inputs and native runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: task11-wave2-inputs
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: task11-wave2-native
+          path: native
+      - name: Verify exact native and Python ABI pin
+        run: |
+          sha256sum -c native/libgfe_core.sha256
+          test "$(git -C vendor/aberconics-framework rev-parse HEAD)" = "48228f8c326c0e8546855eb898d374453d705b77"
+      - name: Execute separate full-workload resource preflight without evaluator labels
+        env:
+          GFE_CORE_LIB: ${{ github.workspace }}/native/libgfe_core.so
+          GFE_ABERCONICS_COMMIT: 48228f8c326c0e8546855eb898d374453d705b77
+          PYTHONPATH: ${{ github.workspace }}/src:${{ github.workspace }}/vendor/aberconics-framework/code/python
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python scripts/run_babi_task11_feasibility_unit.py \
+            --source-root data/babi-v1.2-expansion \
+            --manifest artifacts/task11-wave2-plan/task11-wave2-feasibility-manifest.json \
+            --protocol docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md \
+            --native-library native/libgfe_core.so \
+            --python-abi-path vendor/aberconics-framework/code/python \
+            --architecture HLB --condition full_learning --seed 953110 \
+            --run-kind preflight --output artifacts/task11-wave2-resource-preflight
+      - name: Upload complete or incomplete preflight evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: task11-wave2-resource-preflight
+          path: artifacts/task11-wave2-resource-preflight/
+          if-no-files-found: warn
+          retention-days: 90
+
+  pilot-units:
+    name: "Wave 2 ${{ matrix.architecture }} / ${{ matrix.condition }} / seed 953110"
+    needs: [prepare, resource-preflight, build-native]
+    if: needs.prepare.result == 'success' && needs.resource-preflight.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        architecture: [HLA, HLB]
+        condition: [full_learning, no_learning]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout pinned Aberconics Python ABI
+        uses: actions/checkout@v4
+        with:
+          repository: johnsnowman488-oss/aberconics-framework
+          ref: 48228f8c326c0e8546855eb898d374453d705b77
+          path: vendor/aberconics-framework
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install research dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Download frozen Wave 2 inputs and native runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: task11-wave2-inputs
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: task11-wave2-native
+          path: native
+      - name: Verify exact source manifest, native and Python ABI pin
+        run: |
+          sha256sum -c native/libgfe_core.sha256
+          test "$(git -C vendor/aberconics-framework rev-parse HEAD)" = "48228f8c326c0e8546855eb898d374453d705b77"
+      - name: Execute fresh matched Wave 2 unit
+        env:
+          GFE_CORE_LIB: ${{ github.workspace }}/native/libgfe_core.so
+          GFE_ABERCONICS_COMMIT: 48228f8c326c0e8546855eb898d374453d705b77
+          PYTHONPATH: ${{ github.workspace }}/src:${{ github.workspace }}/vendor/aberconics-framework/code/python
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python scripts/run_babi_task11_feasibility_unit.py \
+            --source-root data/babi-v1.2-expansion \
+            --manifest artifacts/task11-wave2-plan/task11-wave2-feasibility-manifest.json \
+            --protocol docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md \
+            --native-library native/libgfe_core.so \
+            --python-abi-path vendor/aberconics-framework/code/python \
+            --architecture ${{ matrix.architecture }} \
+            --condition ${{ matrix.condition }} --seed 953110 \
+            --run-kind pilot \
+            --output artifacts/task11-wave2-unit/${{ matrix.architecture }}-${{ matrix.condition }}
+      - name: Upload complete or incomplete pilot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: task11-wave2-unit-${{ matrix.architecture }}-${{ matrix.condition }}
+          path: artifacts/task11-wave2-unit/${{ matrix.architecture }}-${{ matrix.condition }}/
+          if-no-files-found: warn
+          retention-days: 90
+
+  accept:
+    name: Verify four matched units, integrity and frozen Lane A criteria
+    needs: [prepare, resource-preflight, pilot-units]
+    if: always() && needs.prepare.result == 'success' && needs.resource-preflight.result == 'success' && needs.pilot-units.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Download frozen Wave 2 manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: task11-wave2-inputs
+          path: .
+      - name: Download separate resource preflight evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: task11-wave2-resource-preflight
+          path: artifacts/task11-wave2-evidence/preflight
+      - name: Download all four concurrent pilot evidence packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: task11-wave2-unit-*
+          path: artifacts/task11-wave2-evidence/pilots
+      - name: Verify immutable run identities, provenance, lifecycle and scientific acceptance
+        run: |
+          python scripts/accept_babi_task11_feasibility.py \
+            --manifest artifacts/task11-wave2-plan/task11-wave2-feasibility-manifest.json \
+            --run-root artifacts/task11-wave2-evidence \
+            --output artifacts/task11-wave2-acceptance.json
+      - name: Upload Wave 2 acceptance record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: task11-wave2-acceptance
+          path: artifacts/task11-wave2-acceptance.json
+          if-no-files-found: warn
+          retention-days: 90
