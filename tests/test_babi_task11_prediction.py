@@ -91,6 +91,7 @@ def test_evaluator_scores_answer_and_witnesses_only_after_prediction_is_fixed():
     assert report["support_witness_recall"] == 1.0
     assert report["false_witness_rate"] == 0.0
     assert report["witness_recovery_mismatch_count"] == 0
+    assert report["unwitnessed_answer_count"] == 0
     assert report["coreference_edge_metrics"]["status"] == "NOT_INDEPENDENTLY_EVALUABLE"
 
 
@@ -108,6 +109,7 @@ def test_evaluator_reports_false_witnesses_without_rewriting_the_prediction():
     assert report["answer_exact_match"] == 1.0
     assert report["support_witness_recall"] == 1.0
     assert report["false_witness_rate"] == 1 / 3
+    assert report["unwitnessed_answer_count"] == 0
     assert prediction.witness_event_ids == ("m1", "m2", "m3")
 
 
@@ -166,3 +168,20 @@ def test_hlb_prediction_uses_subject_index_and_frozen_fingerprint():
     assert result.model_fingerprint == frozen
     assert not store.records_called
     assert store.queries == [(1, Entity("mary|__START__", "entity_state"), 1e300)]
+
+
+def test_evaluator_counts_answers_without_source_witnesses():
+    current = story()
+    query = ExpansionQuery("q1", 11, 4, "validation#4", entity="mary")
+    decision = Task11AnswerDecision(
+        Prediction("office", (), False), "location:office",
+        "model-fingerprint", (),
+    )
+    report = evaluate_task11_predictions(
+        [ExpansionStory(current.story_id, current.task_id, current.events, (query,))],
+        {"q1": decision},
+        [GoldLabel("q1", "office", (1, 3), "validation#4")],
+    )
+    assert report["answer_exact_match"] == 1.0
+    assert report["unwitnessed_answer_count"] == 1
+    assert report["per_query"][0]["unwitnessed_answer"] is True
