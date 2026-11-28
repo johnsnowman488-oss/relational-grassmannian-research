@@ -141,5 +141,5 @@ def test_wave2_workflow_defaults_to_preflight_only_and_requires_protocol_approva
     ).read_text()
     assert "default: false" in workflow
     assert "if: inputs.authorize_pilot &&" in workflow
-    assert "grep -Eq '^\\*\\*Status:\\*\\* APPROVED'" in workflow
+    assert "grep -Eq '^\*\*Status:\*\* APPROVED'" in workflow
     assert "**Status:** DRAFT" in protocol
