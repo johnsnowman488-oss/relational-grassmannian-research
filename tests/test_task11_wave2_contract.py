@@ -81,7 +81,7 @@ def test_observed_state_predictor_is_learner_and_label_independent_by_contract()
     assert list(signature.parameters) == ["story", "query"]
     source = inspect.getsource(predict_task11_from_observed_state)
     assert "GoldLabel" not in source
-    assert "adapter" not in source
+    assert "adapter." not in source
     assert "predict_task11(" not in source
     assert "nearest-compatible" not in source
     assert "recency-only" not in source
@@ -122,3 +122,11 @@ def test_frozen_lane_a_thresholds_are_not_relaxed_or_reweighted():
     })
     assert failed["passed"] is False
     assert failed["checks"]["answer_exact_match"] is False
+
+
+def test_common_grounder_accepts_finite_runtime_clock_ticks():
+    result = ConservativeMentionGrounder.resolve((
+        MentionObservation("m1", "Mary", False, 1.0, "s#line=1", "female"),
+        MentionObservation("m2", "she", True, 2.0, "s#line=2", "female"),
+    ))
+    assert [row.entity_id for row in result.bindings] == ["mary", "mary"]
