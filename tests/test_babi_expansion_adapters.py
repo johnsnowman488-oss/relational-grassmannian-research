@@ -214,7 +214,7 @@ def test_task11_selective_label_materialization_rejects_missing_or_leaky_request
         "1 Mary went to the kitchen.\n"
         "2 Where is Mary? \tkitchen\t1\n",
     )
-    with pytest.raises(ValueError, match="does not exactly match source labels"):
+    with pytest.raises(ValueError, match="do not exactly match source labels"):
         parse_expansion_source(
             source, task_id=11, split="validation", include_labels=True,
             label_query_ids={"not-a-real-query"},
