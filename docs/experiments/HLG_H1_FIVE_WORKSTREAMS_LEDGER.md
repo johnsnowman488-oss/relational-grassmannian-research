@@ -392,3 +392,53 @@ The corrected native smoke harness and current repository state were exercised o
 - Task 5 reference retrieval now selects the most recent observed GIVE event matching all supplied bound roles. Roles are never assembled across separate events.
 - The campaign manifest now separates model inputs from evaluation-only labels. Official answers and supporting line IDs may be used for post-prediction answer/witness scoring only; they are excluded from HLA/HLB input records.
 - The official raw/derived source files are frozen, but the full structured-event annotation bundle is not yet created or frozen. Stage B remains pending. Do not begin the matched HLA/HLB benchmark campaign until those annotations, source-line mappings, and independent checks are frozen.
+
+
+---
+
+## Architecture direction beyond H1 — integrated Leptograph capability programme
+
+**Notice date:** 2026-11-28  
+**Status:** proposed research direction; not an implementation or capability claim  
+**Companion ledger:** [Integrated Leptograph Capability Ledger v1.0](HLG_INTEGRATED_LEPTOGRAPH_CAPABILITY_LEDGER_v1_0.md)
+
+H1 establishes HLA and HLB as workload-conditional strategies under a shared three-level hierarchy. The next architectural objective is not to turn either adapter into a collection of bAbI-specific solvers. It is to develop a common Leptograph learning architecture that can acquire, retain, compose, update and retrieve structured knowledge across tasks and over continued experience.
+
+The intended common capability stack is:
+
+1. **Evidence ingestion and provenance:** typed observations, events, entity mentions, relations, event times, observation times, source identity and witness provenance.
+2. **Entity identity and reference resolution:** distinguish observed mentions from inferred bindings; retain ambiguity and abstention rather than silently collapsing identities.
+3. **Relational and event structure:** represent typed relations, event roles, entity participation and compositional structure.
+4. **Temporal and state representation:** maintain story-local/current state from observations while separately learning temporal regularities and transition structure.
+5. **Relational/temporal composition:** compose grounded relations and state transitions while preserving original evidence and witness identity.
+6. **Query and prediction contracts:** separate query interpretation, entity resolution, state retrieval, learned prediction, answer extraction, witness recovery and abstention.
+7. **Adaptation and consolidation:** update learned representations, preserve prior capabilities, detect interference, and support rollback/checkpoint continuation.
+8. **Architecture strategies:** retain HLA as the current-evidence/readout strategy and HLB as the bounded canonical relation-retention strategy behind common capability contracts; consider a hybrid only after independent evidence.
+9. **Integrity and resource envelope:** determinism, provenance, label firewall, checkpoint/restore, rollback, memory, latency and scaling remain explicit gates.
+10. **Task adapters:** translate task input/output into the common representation; adapters must not conceal task-specific reasoning engines.
+
+### Capability progression and task role
+
+- **Tasks 3/5:** foundational entity/reference, object movement, event-role and relational-consistency capabilities. Their frozen protocols and evidence remain unchanged.
+- **Task 11:** entity-specific temporal state and reference resolution. Its current low HLA/HLB learned-answer performance is a Task 11 result, not a general architecture verdict.
+- **Task 14:** temporal ordering and composition, only after its inputs and evaluation contracts are independently frozen.
+- **Task 19:** multi-step spatial/path composition, only after relational composition and evidence contracts are ready.
+- **Tasks 2/4:** controls for identifying which reasoning capabilities are genuinely required.
+- **Later phases:** cross-task transfer, retention/interference, adaptation cost, unseen-task generalisation and sealed generated challenges.
+
+### Critical contract distinction to validate
+
+A source observation that updates the current story-local state should not automatically require a global learned transition model to predict that already-observed update before the state can be read. The architecture should distinguish:
+
+- **observed state update:** what the source evidence says happened;
+- **learned prediction:** what the model predicts from learned structure;
+- **retrieval:** what state/evidence is available at the query cutoff;
+- **answer/witness:** what can be returned with traceable support.
+
+This is a design hypothesis for a future Task 11 contract review, not permission to alter the frozen Task 11 protocol or claim a result. Any revision requires a versioned contract, explicit ablations and a new, independently identified validation path.
+
+### Promotion policy
+
+A capability is not “integrated” because a task-specific deterministic executor or a strong baseline can answer that task. Capability promotion must proceed through the companion ledger's explicit levels: proposed, implemented, task-validated, cross-task validated, continual validated and confirmed. Each promotion requires evidence at that level, a known commit, frozen evaluation conditions, independent scoring and recorded limitations.
+
+This notice does not select HLA or HLB as a universal architecture, authorise a new task campaign, change frozen protocols, or establish transfer/generalisation. The companion ledger is the organising record for connecting future code and experiments to cumulative architecture claims.
