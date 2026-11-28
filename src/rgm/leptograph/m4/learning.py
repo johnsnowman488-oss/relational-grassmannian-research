@@ -575,13 +575,17 @@ class EligibilityLedger:
         return removed
 
     def snapshot(self) -> dict:
+        # Preserve the raw value/last_tick pair. Normalising to the current tick
+        # introduces a different floating-point multiplication grouping after
+        # restore (x * decay**a) * decay**b versus x * decay**(a+b), violating
+        # bitwise checkpoint continuation.
         return {
-            "schema": 1, "decay": self.decay, "capacity": self.capacity,
+            "schema": 2, "decay": self.decay, "capacity": self.capacity,
             "config_fingerprint": self.config_fingerprint,
             "minimum_magnitude": self.minimum_magnitude, "last_tick": self._last_tick,
             "states": [
-                {"event": state.event.__dict__, "value": self._effective_value(state),
-                 "last_tick": self._effective_tick(state)}
+                {"event": state.event.__dict__, "value": state.value,
+                 "last_tick": state.last_tick}
                 for _, state in sorted(self._states.items())
             ],
         }
@@ -589,11 +593,13 @@ class EligibilityLedger:
     def restore(self, snapshot: Mapping) -> None:
         if self._transaction_log is not None:
             raise RuntimeError("cannot restore eligibility during an active transaction")
-        if (snapshot.get("schema") != 1 or snapshot.get("decay") != self.decay
+        schema = snapshot.get("schema")
+        if (schema not in {1, 2} or snapshot.get("decay") != self.decay
             or snapshot.get("capacity") != self.capacity
             or snapshot.get("config_fingerprint") != self.config_fingerprint
             or snapshot.get("minimum_magnitude") != self.minimum_magnitude):
             raise ValueError("eligibility snapshot configuration mismatch")
+        snapshot_tick = int(snapshot["last_tick"])
         states = {}
         for item in snapshot["states"]:
             event = EligibilityEvent(**item["event"])
@@ -601,7 +607,8 @@ class EligibilityLedger:
             if key in states or event.config_fingerprint != self.config_fingerprint:
                 raise ValueError("invalid eligibility snapshot event")
             value, last_tick = float(item["value"]), int(item["last_tick"])
-            if not math.isfinite(value) or last_tick < event.observed_tick:
+            if (not math.isfinite(value) or last_tick < event.observed_tick
+                    or (schema == 2 and last_tick > snapshot_tick)):
                 raise ValueError("invalid eligibility snapshot value/tick")
             states[key] = _EligibilityState(event, value, last_tick)
         if len(states) > self.capacity:
@@ -610,7 +617,7 @@ class EligibilityLedger:
         self._channel_index = {}
         for key, state in states.items():
             self._channel_index.setdefault(state.event.channel, set()).add(key)
-        self._last_tick = int(snapshot["last_tick"])
+        self._last_tick = snapshot_tick
 
 def replay_eligibility(events: Sequence[EligibilityEvent], *, decay: float,
                        capacity: int, config_fingerprint: str,
