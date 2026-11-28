@@ -117,14 +117,41 @@ def _assert_unit_integrity(unit_dir: Path, metrics: dict, manifest: dict,
         raise ValueError("prediction journal query ordering or population differs from manifest")
     if witness_query_ids != expected_query_ids or len(witness_query_ids) != 1000:
         raise ValueError("witness audit query ordering or population differs from manifest")
-    validation_event_ids = set(manifest["validation"]["event_ids"])
+    query_story = dict(zip(
+        manifest["validation"]["query_ids"],
+        manifest["validation"]["query_story_ids"],
+    ))
+    event_story = dict(zip(
+        manifest["validation"]["event_ids"],
+        manifest["validation"]["event_story_ids"],
+    ))
+    if len(query_story) != 1000 or len(event_story) != len(manifest["validation"]["event_ids"]):
+        raise ValueError("manifest validation identity maps contain duplicate IDs")
+    witness_by_query = {row["query_id"]: row for row in witness_rows}
     for row in prediction_rows:
+        query_id = row["query_id"]
+        if row.get("story_id") != query_story.get(query_id):
+            raise ValueError("prediction query is assigned to the wrong validation story")
+        witness = witness_by_query[query_id]
         for lane in ("observed_state", "learned_prediction"):
             if lane not in row or "gold_answer" in row[lane]:
                 raise ValueError("prediction lane is missing or contains evaluator label material")
+            if lane == "observed_state":
+                witness_key = "observed_state_witness_event_ids"
+                grounding_key = "observed_state_grounding_event_ids"
+            else:
+                witness_key = "learned_witness_event_ids"
+                grounding_key = "learned_grounding_event_ids"
+            if witness.get(witness_key) != row[lane].get("witness_event_ids", []):
+                raise ValueError("witness audit does not match the prediction journal")
+            if witness.get(grounding_key) != row[lane].get("grounding_event_ids", []):
+                raise ValueError("grounding audit does not match the prediction journal")
             for field in ("witness_event_ids", "grounding_event_ids"):
-                if not set(row[lane].get(field, ())) <= validation_event_ids:
-                    raise ValueError("prediction references a source witness outside validation")
+                event_ids = row[lane].get(field, ())
+                if not set(event_ids) <= set(event_story):
+                    raise ValueError("prediction references a source event outside validation")
+                if any(event_story[event_id] != row["story_id"] for event_id in event_ids):
+                    raise ValueError("prediction used witness/grounding from another story")
     _verify_payload_checksums(unit_dir)
 
     lane_a = metrics.get("lane_a_observed_state")
