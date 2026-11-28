@@ -228,7 +228,7 @@ jobs:
           AUTHORIZE_PILOT: ${{ inputs.authorize_pilot }}
         run: |
           test "$AUTHORIZE_PILOT" = "true"
-          grep -Eq '^\\*\\*Status:\\*\\* APPROVED' docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md
+          grep -Eq '^\*\*Status:\*\* APPROVED' docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md
       - name: Execute fresh matched Wave 2 unit
         env:
           GFE_CORE_LIB: ${{ github.workspace }}/native/libgfe_core.so
