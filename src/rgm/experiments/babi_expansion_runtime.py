@@ -298,7 +298,8 @@ class BabiExpansionRuntime:
     def __init__(self, adapter: HLAAdapter | HLBAdapter, *, capacity: int = 100000,
                  learning_enabled: bool = True,
                  enabled_channels: Iterable[ErrorChannel] | None = None,
-                 eligibility_capacity: int = 4096, profiler=None):
+                 eligibility_capacity: int = 4096, profiler=None,
+                 temporal_credit_mode: str = "eager"):
         if not isinstance(adapter, (HLAAdapter, HLBAdapter)):
             raise TypeError("adapter must be an existing HLAAdapter or HLBAdapter")
         if not isinstance(learning_enabled, bool):
@@ -318,6 +319,7 @@ class BabiExpansionRuntime:
                 enabled_channels=channels,
                 eligibility_capacity=eligibility_capacity,
                 profiler=profiler,
+                temporal_credit_mode=temporal_credit_mode,
             )
         self.director = HierarchicalRuntimeDirector(adapter)
         admission_capacity = min(capacity, adapter.evidence.capacity) if isinstance(adapter, HLBAdapter) else capacity
