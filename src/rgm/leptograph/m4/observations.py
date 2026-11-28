@@ -17,7 +17,7 @@ class ObservedStateRecord:
     story_id: str
     entity_id: str
     value: str
-    observed_at: int
+    observed_at: int | float
     source_event_id: str
     source_ref: str
 
@@ -177,15 +177,16 @@ class ObservedStateLedger:
         if not all((record.story_id, record.entity_id, record.value,
                     record.source_event_id, record.source_ref)):
             raise ValueError("observed-state records require complete source identity")
-        if not isinstance(record.observed_at, int):
-            raise TypeError("observed_at must be an integer source time")
+        if (isinstance(record.observed_at, bool) or not isinstance(record.observed_at, Real)
+                or not math.isfinite(float(record.observed_at))):
+            raise TypeError("observed_at must be a finite real source time")
         key = (record.story_id, record.source_event_id)
         if key in self._event_ids:
             raise ValueError("duplicate source event in observed-state ledger")
         self._event_ids.add(key)
         self._records.append(record)
 
-    def retrieve(self, story_id: str, entity_id: str, *, cutoff: int) -> ObservedStateResult:
+    def retrieve(self, story_id: str, entity_id: str, *, cutoff: int | float) -> ObservedStateResult:
         if not story_id or not entity_id:
             raise ValueError("story_id and entity_id are required")
         visible = [
