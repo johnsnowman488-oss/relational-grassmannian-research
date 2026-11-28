@@ -173,7 +173,8 @@ def _pass(architecture, stories, validation_queries, native_library, gfe, *, pro
 
 
 def run(source_root: Path, manifest_path: Path, native_path: Path,
-        python_abi_path: Path, architecture: str, output: Path) -> dict:
+        python_abi_path: Path, architecture: str, output: Path,
+        warm_sample: int = WARM_SAMPLE, online_sample: int = ONLINE_SAMPLE) -> dict:
     if architecture not in {"HLA", "HLB"}:
         raise ValueError("architecture must be HLA or HLB")
     if not native_path.is_file():
@@ -196,13 +197,15 @@ def run(source_root: Path, manifest_path: Path, native_path: Path,
     if labels:
         raise AssertionError("evaluator labels crossed the learner-side parser boundary")
     fit, validation = _fit_validation_split(stories, 11)
+    if warm_sample < 1 or online_sample < 1:
+        raise ValueError("profiling story sample sizes must be positive")
     partition = manifest["seed_partitions"][str(SEED)]
-    warm = _phase_stories(fit, partition["warm_start"]["story_ids"][:WARM_SAMPLE])
-    online = _phase_stories(fit, partition["online_adaptation"]["story_ids"][:ONLINE_SAMPLE])
+    warm = _phase_stories(fit, partition["warm_start"]["story_ids"][:warm_sample])
+    online = _phase_stories(fit, partition["online_adaptation"]["story_ids"][:online_sample])
     validation_pairs = [
         (story, query) for story in validation for query in story.queries
     ][:VALIDATION_QUERIES]
-    if len(warm) != WARM_SAMPLE or len(online) != ONLINE_SAMPLE:
+    if len(warm) != warm_sample or len(online) != online_sample:
         raise ValueError("reserved preflight sample is incomplete")
     if len(validation_pairs) != VALIDATION_QUERIES:
         raise ValueError("Task 11 validation query sample is incomplete")
@@ -266,9 +269,12 @@ def main() -> int:
     parser.add_argument("--python-abi-path", type=Path, required=True)
     parser.add_argument("--architecture", choices=("HLA", "HLB"), required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--warm-sample", type=int, default=WARM_SAMPLE)
+    parser.add_argument("--online-sample", type=int, default=ONLINE_SAMPLE)
     args = parser.parse_args()
     report = run(args.source_root, args.manifest, args.native_library,
-                 args.python_abi_path, args.architecture, args.output)
+                 args.python_abi_path, args.architecture, args.output,
+                 args.warm_sample, args.online_sample)
     print(json.dumps({key: value for key, value in report.items()
                       if key not in {"uninstrumented", "instrumented"}}
                      | {"component_names": sorted(
