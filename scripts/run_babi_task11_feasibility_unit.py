@@ -76,16 +76,22 @@ def _validate_phase(stories, expected: dict, name: str) -> None:
     story_ids = [story.story_id for story in stories]
     query_ids = [query.query_id for story in stories for query in story.queries]
     event_ids = [event.event_id for story in stories for event in story.events]
+    query_story_ids = [story.story_id for story in stories for _query in story.queries]
+    event_story_ids = [story.story_id for story in stories for _event in story.events]
     observed = {
         "story_ids": story_ids,
         "query_ids": query_ids,
         "event_ids": event_ids,
+        "query_story_ids": query_story_ids,
+        "event_story_ids": event_story_ids,
         "story_count": len(story_ids),
         "query_count": len(query_ids),
         "event_count": len(event_ids),
         "story_ids_sha256": _sha_ids(story_ids),
         "query_ids_sha256": _sha_ids(query_ids),
         "event_ids_sha256": _sha_ids(event_ids),
+        "query_story_ids_sha256": _sha_ids(query_story_ids),
+        "event_story_ids_sha256": _sha_ids(event_story_ids),
     }
     for field, value in observed.items():
         if expected.get(field) != value:
