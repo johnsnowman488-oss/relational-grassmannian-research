@@ -171,3 +171,15 @@ def test_observed_state_ledger_rejects_nonfinite_and_boolean_timestamps():
             ledger.append(ObservedStateRecord(
                 "story", "mary", "kitchen", invalid, "event", "source#line=1",
             ))
+
+
+def test_observed_state_witnesses_only_latest_event_even_when_value_repeats():
+    from rgm.leptograph.m4.observations import ObservedStateLedger, ObservedStateRecord
+    ledger = ObservedStateLedger((
+        ObservedStateRecord("story", "mary", "kitchen", 1, "m1", "s#line=1"),
+        ObservedStateRecord("story", "mary", "office", 2, "m2", "s#line=2"),
+        ObservedStateRecord("story", "mary", "kitchen", 3, "m3", "s#line=3"),
+    ))
+    result = ledger.retrieve("story", "mary", cutoff=4)
+    assert result.value == "kitchen"
+    assert result.witness_event_ids == ("m3",)
