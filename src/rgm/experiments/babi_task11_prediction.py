@@ -189,11 +189,11 @@ def predict_task11_from_learned_state(
 def predict_task11_from_observed_state(
     story: ExpansionStory, query: ExpansionQuery,
 ) -> Task11AnswerDecision:
-    """Answer from source-grounded story state without consulting a learner.
+    """Retrieve source-grounded story state through shared L0/L2 primitives.
 
-    Entity grounding uses the existing conservative source-only binding rules.
-    The state ledger receives only grounded source observations; learned
-    transition state and evaluator labels are never read by this function.
+    This path has no learner argument and cannot inspect learned state or
+    evaluator labels. The adapter only maps parsed events into the common
+    mention-grounding contract; the common ledger performs as-of retrieval.
     """
     if story.task_id != 11 or query.task_id != 11:
         raise ValueError("Task 11 observed-state predictor received another task's input")
@@ -204,8 +204,16 @@ def predict_task11_from_observed_state(
         event for event in story.events
         if isinstance(event, Task11MentionEvent) and event.observed_at < query.observed_at
     )
-    bindings = derive_task11_training_bindings(story)
-    binding_by_event = {row.mention_event_id: row for row in bindings["targets"]}
+    observations = tuple(MentionObservation(
+        event.event_id, event.surface_mention, event.is_pronoun,
+        event.observed_at, event.source_ref,
+        event.grammatical_gender or (
+            _PRONOUN_GENDER.get(event.surface_mention.casefold())
+            if event.is_pronoun else _NAME_GENDER.get(event.surface_mention.casefold())
+        ),
+    ) for event in visible)
+    grounding = ConservativeMentionGrounder.resolve(observations)
+    binding_by_event = {row.event_id: row for row in grounding.bindings}
     grounded = [
         event for event in visible
         if (binding := binding_by_event.get(event.event_id)) is not None
@@ -219,6 +227,14 @@ def predict_task11_from_observed_state(
             (event.event_id, event.location, event.observed_at, event.source_ref)
             for event in grounded
         ],
+        "grounding": [
+            (row.event_id, row.entity_id, row.antecedent_event_id, row.target_kind)
+            for row in grounding.bindings
+        ],
+        "unresolved": [
+            (row.event_id, row.reason, row.candidate_entity_ids)
+            for row in grounding.unresolved
+        ],
     })
     if not grounded:
         return Task11AnswerDecision(
@@ -226,32 +242,13 @@ def predict_task11_from_observed_state(
             None, state_fingerprint, (),
         )
 
-    # Preserve the conservative ambiguity rule: a later unresolved pronoun of
-    # compatible grammatical gender invalidates stale state for this query.
-    entity_gender = next((
-        event.grammatical_gender for event in visible
-        if not event.is_pronoun
-        and event.surface_mention.casefold() == query.entity.casefold()
-        and event.grammatical_gender is not None
-    ), _NAME_GENDER.get(query.entity.casefold()))
-    if entity_gender is not None:
-        last_grounded_time = max(event.observed_at for event in grounded)
-        event_by_id = {event.event_id: event for event in visible}
-        for abstention in bindings["abstentions"]:
-            unresolved = event_by_id.get(abstention["mention_event_id"])
-            if unresolved is None or unresolved.observed_at <= last_grounded_time:
-                continue
-            unresolved_gender = (
-                unresolved.grammatical_gender
-                or _PRONOUN_GENDER.get(unresolved.surface_mention.casefold())
-            )
-            if unresolved_gender == entity_gender:
-                return Task11AnswerDecision(
-                    Prediction(None, (), True,
-                               "ambiguous_entity_mention_after_last_grounded_state"),
-                    None, state_fingerprint,
-                    tuple(event.event_id for event in grounded),
-                )
+    last_grounded_time = max(event.observed_at for event in grounded)
+    if grounding.has_ambiguous_mention_after(query.entity, last_grounded_time):
+        return Task11AnswerDecision(
+            Prediction(None, (), True,
+                       "ambiguous_entity_mention_after_last_grounded_state"),
+            None, state_fingerprint, tuple(event.event_id for event in grounded),
+        )
 
     ledger = ObservedStateLedger()
     for event in grounded:
@@ -265,13 +262,10 @@ def predict_task11_from_observed_state(
             Prediction(None, (), True, state.reason), None, state_fingerprint,
             tuple(event.event_id for event in grounded),
         )
-    # The complete grounded event chain is retained as the source witness set;
-    # the ledger's value is simply the latest observed location at this cutoff.
     return Task11AnswerDecision(
         Prediction(state.value, tuple(event.event_id for event in grounded), False),
         None, state_fingerprint, tuple(event.event_id for event in grounded),
     )
-
 
 
 def evaluate_task11_predictions(stories: list[ExpansionStory],
