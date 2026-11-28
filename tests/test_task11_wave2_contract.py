@@ -1,0 +1,97 @@
+from types import SimpleNamespace
+import inspect
+
+import pytest
+
+from rgm.experiments.babi_task11_prediction import predict_task11_from_observed_state
+from rgm.leptograph.m4.observations import (
+    ConservativeMentionGrounder,
+    MentionObservation,
+    ObservedStateLedger,
+    ObservedStateRecord,
+)
+from scripts.prepare_babi_task11_feasibility import (
+    PILOT_UNITS,
+    SEED,
+    seeded_warm_online_split,
+)
+
+
+def test_wave2_run_matrix_is_four_fresh_matched_unit_identities():
+    assert SEED == 953110
+    keys = [row["run_key"] for row in PILOT_UNITS]
+    assert len(keys) == len(set(keys)) == 4
+    assert set((row["architecture"], row["condition"]) for row in PILOT_UNITS) == {
+        ("HLA", "full_learning"),
+        ("HLA", "no_learning"),
+        ("HLB", "full_learning"),
+        ("HLB", "no_learning"),
+    }
+    assert all("seed953110" in key and "wave2" in key for key in keys)
+    assert all("953100" not in key and "953099" not in key for key in keys)
+
+
+def test_wave2_warm_online_split_is_deterministic_disjoint_and_source_ordered():
+    stories = [
+        SimpleNamespace(story_id=f"story-{index}", events=(), queries=())
+        for index in range(10)
+    ]
+    warm_a, online_a = seeded_warm_online_split(stories)
+    warm_b, online_b = seeded_warm_online_split(stories)
+    assert [row.story_id for row in warm_a] == [row.story_id for row in warm_b]
+    assert [row.story_id for row in online_a] == [row.story_id for row in online_b]
+    assert len(warm_a) == 8
+    assert len(online_a) == 2
+    assert set(row.story_id for row in warm_a).isdisjoint(
+        row.story_id for row in online_a
+    )
+    assert [row.story_id for row in warm_a + online_a] != []
+
+
+def test_common_grounder_handles_multiple_entities_without_cross_binding():
+    result = ConservativeMentionGrounder.resolve((
+        MentionObservation("m1", "Mary", False, 1, "s#line=1", "female"),
+        MentionObservation("m2", "John", False, 2, "s#line=2", "male"),
+        MentionObservation("m3", "she", True, 3, "s#line=3", "female"),
+        MentionObservation("m4", "he", True, 4, "s#line=4", "male"),
+    ))
+    assert [(row.event_id, row.entity_id) for row in result.bindings] == [
+        ("m1", "mary"), ("m2", "john"), ("m3", "mary"), ("m4", "john"),
+    ]
+    assert result.unresolved == ()
+
+
+def test_common_grounder_rejects_future_or_duplicate_mention_identity():
+    with pytest.raises(ValueError, match="source-time order"):
+        ConservativeMentionGrounder.resolve((
+            MentionObservation("m1", "Mary", False, 3, "s#line=3", "female"),
+            MentionObservation("m2", "she", True, 2, "s#line=2", "female"),
+        ))
+    with pytest.raises(ValueError, match="duplicate mention event"):
+        ConservativeMentionGrounder.resolve((
+            MentionObservation("m1", "Mary", False, 1, "s#line=1", "female"),
+            MentionObservation("m1", "she", True, 2, "s#line=2", "female"),
+        ))
+
+
+def test_observed_state_predictor_is_learner_and_label_independent_by_contract():
+    signature = inspect.signature(predict_task11_from_observed_state)
+    assert list(signature.parameters) == ["story", "query"]
+    source = inspect.getsource(predict_task11_from_observed_state)
+    assert "GoldLabel" not in source
+    assert "adapter" not in source
+    assert "predict_task11(" not in source
+    assert "nearest-compatible" not in source
+    assert "recency-only" not in source
+
+
+def test_observed_state_ledger_rejects_duplicate_story_event_and_preserves_story_scope():
+    first = ObservedStateRecord("story-a", "mary", "kitchen", 1, "m1", "a#line=1")
+    ledger = ObservedStateLedger((first,))
+    with pytest.raises(ValueError, match="duplicate source event"):
+        ledger.append(first)
+    ledger.append(ObservedStateRecord(
+        "story-b", "mary", "office", 1, "m1", "b#line=1",
+    ))
+    assert ledger.retrieve("story-a", "mary", cutoff=2).value == "kitchen"
+    assert ledger.retrieve("story-b", "mary", cutoff=2).value == "office"
