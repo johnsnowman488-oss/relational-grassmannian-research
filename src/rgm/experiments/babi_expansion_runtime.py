@@ -304,6 +304,8 @@ class BabiExpansionRuntime:
             raise TypeError("adapter must be an existing HLAAdapter or HLBAdapter")
         if not isinstance(learning_enabled, bool):
             raise TypeError("learning_enabled must be a boolean")
+        if temporal_credit_mode not in {"eager", "lazy"}:
+            raise ValueError("temporal_credit_mode must be eager or lazy")
         self.adapter = adapter
         self.profiler = profiler
         self.adapter.profiler = profiler
