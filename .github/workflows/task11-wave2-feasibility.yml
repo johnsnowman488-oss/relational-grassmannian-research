@@ -9,6 +9,7 @@ on:
       - research/task11-wave2-observed-state-v1
     paths:
       - .github/workflows/task11-wave2-feasibility.yml
+      - tests/test_task11_wave2_contract.py
   workflow_dispatch:
     inputs:
       authorize_pilot:
