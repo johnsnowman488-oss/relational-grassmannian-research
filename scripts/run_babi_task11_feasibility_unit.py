@@ -278,6 +278,10 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
         raise AssertionError("Wave 2 warm/online partition does not cover fit")
     if {s.story_id for s in validation} != set(manifest["validation"]["story_ids"]):
         raise AssertionError("Wave 2 validation story membership differs from manifest")
+    _validate_phase(fit, manifest["fit"], "fit")
+    _validate_phase(warm, manifest["warm_start"], "warm_start")
+    _validate_phase(online, manifest["online_adaptation"], "online_adaptation")
+    _validate_phase(validation, manifest["validation"], "validation")
 
     sys.path.insert(0, str(python_abi_path))
     import gfe_ctypes as gfe
@@ -588,7 +592,7 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
         for item in sorted(output_root.iterdir()):
             if item.is_file() and item.name not in {"sha256sums.txt", "per-run-metrics.json"}:
                 sums.append(f"{_sha_file(item)}  {item.name}")
-        (output_root / "sha256sums.txt").write_text("\\n".join(sums) + "\\n", encoding="utf-8")
+        (output_root / "sha256sums.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
         # Iterate until the recorded complete directory size is stable.
         for _ in range(4):
             final_bytes = sum(item.stat().st_size for item in output_root.iterdir() if item.is_file())
