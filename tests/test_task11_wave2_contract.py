@@ -169,6 +169,7 @@ def test_wave2_memory_ceilings_are_recorded_but_deferred_from_task_acceptance():
     acceptance = Path("scripts/accept_babi_task11_feasibility.py").read_text()
     assert '"within_active_limits": all(active_checks.values())' in runner
     assert '"deferred_checks": deferred_checks' in runner
+    assert 'metrics["resource_gate"]["active_checks"]["artifact_bytes"] = final_bytes <= ARTIFACT_LIMIT_BYTES' in runner
     assert 'metrics.get("resource_gate", {}).get("within_active_limits") is not True' in acceptance
     assert 'metrics.get("resource_gate", {}).get("within_limits") is not True' not in acceptance
 
