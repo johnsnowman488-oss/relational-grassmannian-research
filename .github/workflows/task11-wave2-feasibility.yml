@@ -277,7 +277,84 @@ jobs:
           AUTHORIZE_PILOT: ${{ (github.event_name == 'workflow_dispatch' && inputs.authorize_pilot) || (github.event_name == 'push' && github.ref_name == 'research/task11-wave2-observed-state-v1' && contains(github.event.head_commit.message, '[wave2-pilot]')) }}
         run: |
           test "$AUTHORIZE_PILOT" = "true"
-          grep -Fqx '**Status:** APPROVED' docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md
+          protocol="docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md"
+          status_count="$(grep -Ec '^[[:space:]]*\\*\\*Status:\\*\\*' "$protocol")"
+          test "$status_count" = "1"
+          grep -Eq '^[[:space:]]*\\*\\*Status:\\*\\*[[:space:]]+APPROVED[[:space:]]*
+      - name: Execute fresh matched Wave 2 unit
+        env:
+          GFE_CORE_LIB: ${{ github.workspace }}/native/libgfe_core.so
+          GFE_ABERCONICS_COMMIT: 48228f8c326c0e8546855eb898d374453d705b77
+          PYTHONPATH: ${{ github.workspace }}/src:${{ github.workspace }}/vendor/aberconics-framework/code/python
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python scripts/run_babi_task11_feasibility_unit.py \
+            --source-root data/babi-v1.2-expansion \
+            --manifest artifacts/task11-wave2-plan/task11-wave2-feasibility-manifest.json \
+            --protocol docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md \
+            --native-library native/libgfe_core.so \
+            --python-abi-path vendor/aberconics-framework/code/python \
+            --architecture ${{ matrix.architecture }} \
+            --condition ${{ matrix.condition }} --seed 953110 \
+            --run-kind pilot \
+            --output artifacts/task11-wave2-unit/${{ matrix.architecture }}-${{ matrix.condition }}
+      - name: Upload complete or incomplete pilot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: task11-wave2-unit-${{ matrix.architecture }}-${{ matrix.condition }}
+          path: artifacts/task11-wave2-unit/${{ matrix.architecture }}-${{ matrix.condition }}/
+          if-no-files-found: warn
+          retention-days: 90
+
+  accept:
+    name: Verify four matched units, integrity and frozen Lane A criteria
+    needs: [prepare, pilot-units]
+    if: >-
+      always() &&
+      needs.prepare.result == 'success' &&
+      needs.pilot-units.result == 'success' &&
+      (
+        (github.event_name == 'workflow_dispatch' && inputs.authorize_pilot) ||
+        (
+          github.event_name == 'push' &&
+          github.ref_name == 'research/task11-wave2-observed-state-v1' &&
+          contains(github.event.head_commit.message, '[wave2-pilot]')
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Download frozen Wave 2 manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: task11-wave2-inputs
+          path: .
+      - name: Download all four concurrent pilot evidence packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: task11-wave2-unit-*
+          path: artifacts/task11-wave2-evidence/pilots
+      - name: Verify immutable run identities, provenance, lifecycle and scientific acceptance
+        run: |
+          python scripts/accept_babi_task11_feasibility.py \
+            --manifest artifacts/task11-wave2-plan/task11-wave2-feasibility-manifest.json \
+            --run-root artifacts/task11-wave2-evidence \
+            --output artifacts/task11-wave2-acceptance.json
+      - name: Upload Wave 2 acceptance record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: task11-wave2-acceptance
+          path: artifacts/task11-wave2-acceptance.json
+          if-no-files-found: warn
+          retention-days: 90
+ "$protocol"
       - name: Execute fresh matched Wave 2 unit
         env:
           GFE_CORE_LIB: ${{ github.workspace }}/native/libgfe_core.so
