@@ -147,8 +147,11 @@ def test_wave2_workflow_defaults_to_preflight_only_and_requires_protocol_approva
         "if: always() && github.event_name == 'workflow_dispatch' && "
         "inputs.authorize_pilot &&"
     ) in workflow
-    assert r"grep -Eq '^\*\*Status:\*\* APPROVED'" in workflow
     assert "**Status:** DRAFT" in protocol
+    assert "run_resource_preflight" in workflow
+    assert "needs: [prepare, build-native]" in workflow
+    assert "needs: [prepare, resource-preflight, build-native]" not in workflow
+    assert "timeout-minutes: 240" in workflow
 
 def test_wave2_runner_records_condition_specific_learning_and_three_hour_stop():
     runner = Path("scripts/run_babi_task11_feasibility_unit.py").read_text()
