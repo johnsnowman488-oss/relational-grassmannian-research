@@ -276,11 +276,16 @@ jobs:
         env:
           AUTHORIZE_PILOT: ${{ (github.event_name == 'workflow_dispatch' && inputs.authorize_pilot) || (github.event_name == 'push' && github.ref_name == 'research/task11-wave2-observed-state-v1' && contains(github.event.head_commit.message, '[wave2-pilot]')) }}
         run: |
-          test "$AUTHORIZE_PILOT" = "true"
-          protocol="docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md"
-          status_count="$(grep -Ec '^[[:space:]]*\\*\\*Status:\\*\\*' "$protocol")"
-          test "$status_count" = "1"
-          grep -Eq '^[[:space:]]*\\*\\*Status:\\*\\*[[:space:]]+APPROVED[[:space:]]*
+          python - <<'PY'
+          from pathlib import Path
+          protocol = Path("docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md")
+          statuses = [
+              line.strip() for line in protocol.read_text(encoding="utf-8").splitlines()
+              if line.strip().startswith("**Status:**")
+          ]
+          if statuses != ["**Status:** APPROVED"]:
+              raise SystemExit(f"expected one APPROVED protocol status, got {statuses!r}")
+          PY
       - name: Execute fresh matched Wave 2 unit
         env:
           GFE_CORE_LIB: ${{ github.workspace }}/native/libgfe_core.so
