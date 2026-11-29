@@ -199,15 +199,15 @@ def test_wave2_four_unit_acceptance_does_not_require_separate_resource_preflight
 
 def test_pilot_authorization_requires_exactly_one_approved_protocol_status(tmp_path):
     protocol = tmp_path / "protocol.md"
-    protocol.write_text("**Status:** APPROVED  \\n", encoding="utf-8")
+    protocol.write_text("**Status:** APPROVED  \n", encoding="utf-8")
     validate_protocol_approval(protocol)
 
-    protocol.write_text("**Status:** DRAFT\\n", encoding="utf-8")
+    protocol.write_text("**Status:** DRAFT\n", encoding="utf-8")
     with pytest.raises(SystemExit, match="exactly one APPROVED"):
         validate_protocol_approval(protocol)
 
     protocol.write_text(
-        "**Status:** APPROVED\\n**Status:** APPROVED\\n",
+        "**Status:** APPROVED\n**Status:** APPROVED\n",
         encoding="utf-8",
     )
     with pytest.raises(SystemExit, match="exactly one APPROVED"):
