@@ -167,6 +167,14 @@ def test_wave2_workflow_requires_dispatch_or_one_shot_authorized_push():
     assert "**Status:** APPROVED" in protocol
     assert "needs: [prepare, build-native]" in workflow
     assert "needs: [prepare, resource-preflight, build-native]" not in workflow
+    for required_path in (
+        "src/rgm/experiments/babi_expansion_adapters.py",
+        "tests/test_task11_observed_state.py",
+        "tests/test_babi_expansion_adapters.py",
+        "tests/test_babi_task11_prediction.py",
+        "tests/test_babi_task11_prediction_integration.py",
+    ):
+        assert workflow.count(required_path) == 2
     assert "timeout-minutes: 240" in workflow
 
 def test_wave2_runner_records_condition_specific_learning_and_three_hour_stop():

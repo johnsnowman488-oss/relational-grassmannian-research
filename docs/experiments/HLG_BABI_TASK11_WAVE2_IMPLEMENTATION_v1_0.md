@@ -244,3 +244,5 @@ pass the runtime integrity checks and the aggregate acceptance job completes.
 - Next action: run repository and Wave 2 contract CI, then execute the same four concurrent units under fresh run identities. Compare against run #27. Treat Lane A acceptance independently from Lane B learning diagnostics and Lane C baselines; do not promote a feasibility claim unless all original thresholds pass.
 
 - Implementation review before the next run also made antecedent-witness recovery follow explicit continuity links back to the source name anchor, retained diagnostics on both successful and abstained observed-state decisions, and ensured the aggregate validator reads the complete Lane C report envelope rather than a task-only subobject.
+
+- Workflow trigger coverage was expanded so changes to the Task 11 source adapter and its observed-state, adapter, prediction and integration tests also trigger Wave 2 on the dedicated branch. This closes a path-filter gap that otherwise allowed a grounding change to receive repository CI without rerunning the four-unit feasibility matrix.

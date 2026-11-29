@@ -15,7 +15,12 @@ on:
       - scripts/run_babi_task11_feasibility_unit.py
       - scripts/accept_babi_task11_feasibility.py
       - src/rgm/experiments/babi_task11_prediction.py
+      - src/rgm/experiments/babi_expansion_adapters.py
       - src/rgm/leptograph/m4/observations.py
+      - tests/test_task11_observed_state.py
+      - tests/test_babi_expansion_adapters.py
+      - tests/test_babi_task11_prediction.py
+      - tests/test_babi_task11_prediction_integration.py
       - docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md
       - docs/experiments/HLG_BABI_TASK11_WAVE2_IMPLEMENTATION_v1_0.md
   pull_request:
@@ -28,7 +33,12 @@ on:
       - scripts/run_babi_task11_feasibility_unit.py
       - scripts/accept_babi_task11_feasibility.py
       - src/rgm/experiments/babi_task11_prediction.py
+      - src/rgm/experiments/babi_expansion_adapters.py
       - src/rgm/leptograph/m4/observations.py
+      - tests/test_task11_observed_state.py
+      - tests/test_babi_expansion_adapters.py
+      - tests/test_babi_task11_prediction.py
+      - tests/test_babi_task11_prediction_integration.py
       - docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md
       - docs/experiments/HLG_BABI_TASK11_WAVE2_IMPLEMENTATION_v1_0.md
   workflow_dispatch:
