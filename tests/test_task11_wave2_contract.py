@@ -22,12 +22,12 @@ from scripts.prepare_babi_task11_feasibility import (
 
 
 def test_wave2_manifest_accepts_only_recognised_protocol_statuses():
-    _validate_protocol_status("**Status:** APPROVED\\n")
-    _validate_protocol_status("**Status:** NOT STARTED\\n")
+    _validate_protocol_status("**Status:** APPROVED\n")
+    _validate_protocol_status("**Status:** NOT STARTED\n")
     with pytest.raises(ValueError, match="status section"):
-        _validate_protocol_status("**Status:** DRAFT\\n")
+        _validate_protocol_status("**Status:** DRAFT\n")
     with pytest.raises(ValueError, match="status section"):
-        _validate_protocol_status("**Status:** APPROVED\\n**Status:** NOT STARTED\\n")
+        _validate_protocol_status("**Status:** APPROVED\n**Status:** NOT STARTED\n")
 
 
 def test_wave2_run_matrix_is_four_fresh_matched_unit_identities():
