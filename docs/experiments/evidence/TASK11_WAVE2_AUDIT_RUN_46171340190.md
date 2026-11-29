@@ -98,3 +98,12 @@ The Wave 2 workflow push path filter covered its own workflow file and the Wave 
 6. Only after all gates pass, review the DRAFT protocol for approval. Pilot authorization remains a separate explicit decision.
 
 No pilot units were launched by the audited runs. This record does not authorize them.
+
+
+## 8. Subsequent research-priority decision — 2026-11-29
+
+The integrated capability ledger v1.0 now governs the immediate sequence: solve Task 11 accurately first, with learned temporal prediction scored separately. The memory failures in this preflight remain valid and immutable, but the former Python-allocation/RSS ceilings and a separate full-unit resource preflight are deferred as blockers for the initial task-solving pilot. They are reopened for the later scaling phase.
+
+The intended operational wall stop is 10,800 seconds (three hours). The four-unit task-solving design remains HLA/HLB × full_learning/no_learning at seed 953110. Lane A answer exactness and witness validity are primary; Lane B learned prediction is reported independently. No-learning controls are necessary to establish whether source-observed state solving works without learned cross-story transitions.
+
+This decision does not turn the preflight memory result into a pass, does not change historical run conclusions, and does not authorize the frozen 120-unit campaign. The protocol remains DRAFT until task-correctness, learning-provenance, relevant CI, label-firewall and freeze requirements pass.
