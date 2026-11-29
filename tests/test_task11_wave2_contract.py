@@ -147,8 +147,10 @@ def test_wave2_workflow_requires_dispatch_or_one_shot_authorized_push():
     assert "github.event_name == 'push'" in workflow
     assert "github.ref_name == 'research/task11-wave2-observed-state-v1'" in workflow
     assert "contains(github.event.head_commit.message, '[wave2-pilot]')" in workflow
+    assert "AUTHORIZE_PILOT: ${{ (github.event_name == 'workflow_dispatch' && inputs.authorize_pilot)" in workflow
+    assert "grep -Fqx '**Status:** APPROVED'" in workflow
     assert "needs.pilot-units.result == 'success'" in workflow
-    assert "**Status:** DRAFT" in protocol
+    assert "**Status:** APPROVED" in protocol
     assert "needs: [prepare, build-native]" in workflow
     assert "needs: [prepare, resource-preflight, build-native]" not in workflow
     assert "timeout-minutes: 240" in workflow

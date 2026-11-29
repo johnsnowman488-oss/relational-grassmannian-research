@@ -1,7 +1,7 @@
 # Task 11 Architecture Feasibility Protocol v1.0
 
 **Protocol ID:** HLG-BABI-TASK11-ARCHITECTURE-FEASIBILITY-v1.0  
-**Status:** DRAFT — task-solving-first direction accepted; task-correctness and learning-evidence gates remain open  
+**Status:** APPROVED  
 **Parent evidence:** frozen Task 11 learning campaign v1.1; Wave 1 run 46141751130; runtime profile and eager/lazy exactness record  
 **Purpose:** determine whether the shared Leptograph architecture can solve Task 11 under the corrected three-hour per-unit operational ceiling  
 **Scope:** Task 11 only; HLA and HLB remain paired; Tasks 3/5 remain frozen; Tasks 14/19 remain locked
@@ -138,6 +138,6 @@ A task-solving pass does not imply learned generalisation or resource qualificat
 
 **Direction accepted:** use the corrected three-hour per-unit operational ceiling; scaling qualification remains separate and requires workload-size curves and resource margins.
 
-**Protocol status:** draft. The task-solving contract, task-correctness and learning-provenance tests, relevant CI, manifest and fresh run identities must pass. Full-unit resource preflight and memory ceilings are deferred.
+**Protocol status:** APPROVED for the four-unit Task 11 task-solving feasibility pilot only (2026-11-29). Approval follows the accepted task-solving-first scope, passing Python 3.10/3.12 full-repository and Wave 2 contract CI, successful pinned native build, and successful source/partition/manifest/run-identity freeze in Wave 2 run #15. The four-unit runner retains hard stops for source/hash mismatch, label leakage, failed rollback/restore/replay, invalid provenance, and the 10,800-second operational ceiling. Deferred resource qualification remains explicitly out of scope; the prior preflight memory exceedances remain recorded and are not reclassified.
 
-**Execution status:** NOT STARTED. No four-unit task-solving run has been launched under this revised gate policy.
+**Execution status:** The first authorized trigger reached all four matrix jobs, but the per-unit authorization step rejected the push event because it read only the workflow_dispatch input. No pilot computation began. The workflow now checks both the authorized trigger and this exact APPROVED status before executing a unit.

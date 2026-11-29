@@ -274,9 +274,10 @@ jobs:
           test "$(git -C vendor/aberconics-framework rev-parse HEAD)" = "48228f8c326c0e8546855eb898d374453d705b77"
       - name: Verify protocol approval before scientific execution
         env:
-          AUTHORIZE_PILOT: ${{ inputs.authorize_pilot }}
+          AUTHORIZE_PILOT: ${{ (github.event_name == 'workflow_dispatch' && inputs.authorize_pilot) || (github.event_name == 'push' && github.ref_name == 'research/task11-wave2-observed-state-v1' && contains(github.event.head_commit.message, '[wave2-pilot]')) }}
         run: |
           test "$AUTHORIZE_PILOT" = "true"
+          grep -Fqx '**Status:** APPROVED' docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md
       - name: Execute fresh matched Wave 2 unit
         env:
           GFE_CORE_LIB: ${{ github.workspace }}/native/libgfe_core.so
