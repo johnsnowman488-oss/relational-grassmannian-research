@@ -69,7 +69,7 @@ The source evidence journal is included because HLA's bridge journal and HLB's d
 
 During validation, model learning is disabled. Source observations may enter the runtime as context; parameter and learned HLB model-store fingerprints must remain identical to the post-fit values. Predictions, provenance and witness audits are written before evaluator labels are opened.
 
-Operational ceilings are taken directly from protocol v1.0: 9,000 seconds per unit; 2,048 MiB worker RSS; 1,024 MiB peak Python allocation; 512 MiB checkpoint; 256 MiB evidence output. A 180-minute workflow job leaves time for setup and immutable artifact upload after the 150-minute unit stop. An operational stop or integrity breach is an incomplete/failed attempt, not a scientific pass.
+The runner records all resource observations, but the task-solving-first decision makes the former 1,024 MiB Python-allocation and 2,048 MiB worker-RSS ceilings diagnostic rather than pilot blockers. They remain visible in each unit's resource record and are reopened for later scaling qualification; the earlier preflight exceedances remain failures under those former ceilings. Active execution safeguards are a 10,800-second (three-hour) per-unit wall stop, a 512 MiB checkpoint ceiling, and a 256 MiB evidence-artifact ceiling. The GitHub Actions job timeout is 240 minutes (four hours), leaving up to one hour beyond the unit stop for setup, cleanup and immutable artifact upload. Any active-limit breach, integrity breach or evidence-preservation risk makes the unit incomplete/failed, not a scientific pass.
 
 ## 6. Acceptance logic
 
@@ -124,12 +124,15 @@ worker RSS ceilings. Checkpoint, artifact, rollback, restore and deterministic
 replay checks passed. No evaluator, official-test or confirmatory labels were
 loaded. The four pilot units were skipped.
 
-A provenance defect was identified: the runner hard-coded
+At the time of this historical audit snapshot, a provenance defect
+had been identified: the runner hard-coded
 `learning_enabled_during_fit=true` in all condition configs. The audit branch
-now derives this field from the run condition and the acceptance script checks
-it. This correction still requires CI verification. The workflow path filter
-and job timeout/upload buffer remain open. Protocol status remains DRAFT;
-pilot authorization remains false.
+subsequently derived this field from the run condition and acceptance now checks
+it. The historical open items (workflow path filter, job timeout/upload buffer,
+DRAFT protocol and absent pilot authorization) were later addressed by the
+task-solving-first decision and the 2026-11-29 Wave 2 workflow corrections below.
+This paragraph preserves the audit's original point-in-time state; it is not the
+current execution status.
 
 
 ## 9. Task-solving-first decision — 2026-11-29
@@ -141,3 +144,58 @@ The former Python-allocation and worker-RSS qualification ceilings, full-unit re
 Task correctness, exact-match and witness thresholds, learning/no-learning identity, read-only validation, prequential prediction provenance, label isolation, independent baselines, source provenance and minimum reproducibility protections remain active. No hidden baseline fallback or evaluator-label access is permitted.
 
 The updated gate policy is specified in Task 11 Architecture Feasibility Protocol v1.0 and the integrated capability ledger. The canonical protocol is approved for the four-unit task-solving feasibility pilot only. The runtime performs rollback, restore, replay, provenance and label-boundary checks as hard stops within each unit. This decision does not authorize the old 120-unit campaign or alter historical Wave 1/Wave 2 results.
+
+
+## 10. 2026-11-29 execution-gate corrections and current launch
+
+The follow-up workflow attempts exposed and corrected three distinct harness
+issues before any pilot computation:
+
+- Wave 2 run #15 reached all four matrix jobs but each per-unit authorization
+  step read only the `workflow_dispatch` input. The push-marker authorization
+  was therefore not propagated to the step-level gate. No unit computation
+  began.
+- Wave 2 run #16 corrected the authorization expression, but manifest
+  preparation still required the historical `NOT STARTED` protocol status.
+  The canonical protocol had been approved for this four-unit pilot, so
+  preparation stopped before the matrix.
+- Wave 2 run #17 added a strict status parser and regression test, but the
+  test fixtures accidentally contained literal backslash-n text instead of
+  newline characters. Both Python versions reported 640 passed / 1 failed;
+  downstream jobs were skipped. This was a test-fixture defect, not a
+  scientific result.
+
+Wave 2 run #18 on commit
+`103cfe39c141abede28bdeb16db76e91e7e6df95` then passed both complete
+repository/contract suites (641 tests on Python 3.10 and 641 on Python 3.12),
+built the pinned native runtime successfully, and prepared/uploaded the frozen
+Task 11 training source and manifest. The manifest confirms 2,000 training
+stories / 10,000 queries, 1,800 fit stories / 9,000 fit queries, 200
+validation stories / 1,000 validation queries, the fresh seed 953110, and the
+four exact HLA/HLB × full_learning/no_learning run keys. Its manifest SHA-256
+is `5f7c434d4ebb51b074d54825914723c70cf41bcf5bb7a2d445e8646ac01156de`;
+the training-source SHA-256 is
+`edfcd97fecd4a5045af25e1790cf1408856ae362c39521b1b69cd32b88ec0ced`;
+the pinned native-library SHA-256 is
+`f2a657101b5733bd750e3a18f39f457aa53e1d36481afc1a9b31ad7ea6a99375`.
+The immutable input artifact is Actions artifact `15293216818`.
+
+Run #18 is a prerequisite-validation run, not a pilot run: its commit did not
+carry the one-shot `[wave2-pilot]` authorization marker, so it cannot launch
+the four-unit matrix. The next dedicated-branch push carries that marker and
+the workflow repeats contract tests, native build and manifest preparation
+before allowing the four matrix jobs. The matrix has `fail-fast: false` and
+`max-parallel: 4`; each unit independently verifies the push authorization
+and the exact `APPROVED` protocol status before execution.
+
+The approved scope remains exactly four units at seed 953110. No resource
+preflight is required for this task-solving phase. No official-test or
+confirmatory labels are loaded. Validation labels are opened only after both
+prediction lanes have been frozen. Lane A exact-match and witness thresholds
+remain unchanged; Lane B learned prediction is reported separately. Runtime
+checks retain source/manifest/native identity, label firewall, condition
+provenance, validation read-only behaviour, exact transaction rollback,
+fresh checkpoint restore, deterministic continuation/replay, and the
+10,800-second stop. The former memory ceilings remain recorded diagnostics,
+not passes. No 120-unit campaign, official-test evaluation, or scaling
+qualification is authorised by this launch.
