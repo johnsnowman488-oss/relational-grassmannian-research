@@ -38,7 +38,7 @@ from run_babi_task11_campaign_unit import (
 
 
 SEED = 953110
-UNIT_STOP_SECONDS = 9000
+UNIT_STOP_SECONDS = 10800
 RSS_LIMIT_MB = 2048
 PYTHON_LIMIT_MB = 1024
 CHECKPOINT_LIMIT_BYTES = 536870912
@@ -454,7 +454,7 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
             "condition": condition,
             "seed": seed,
             "temporal_credit_mode": "eager",
-            "learning_enabled_during_fit": True,
+            "learning_enabled_during_fit": condition != "no_learning",
             "learning_enabled_during_validation": False,
             "source_sha256": manifest["source"]["sha256"],
             "protocol_sha256": manifest["protocol_sha256"],
