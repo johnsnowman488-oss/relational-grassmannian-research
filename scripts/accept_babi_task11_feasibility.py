@@ -98,6 +98,10 @@ def _assert_unit_integrity(unit_dir: Path, metrics: dict, manifest: dict,
         raise ValueError("per-run configuration and metric architecture differ")
     if config.get("condition") != metrics.get("condition"):
         raise ValueError("per-run configuration and metric condition differ")
+    if config.get("learning_enabled_during_fit") != (metrics.get("condition") == "full_learning"):
+        raise ValueError("per-run learning provenance differs from the run condition")
+    if config.get("learning_enabled_during_validation") is not False:
+        raise ValueError("validation learning must remain disabled")
     if config.get("seed") != metrics.get("seed"):
         raise ValueError("per-run configuration and metric seed differ")
     checkpoint = _load(unit_dir / "checkpoint-audit.json")
