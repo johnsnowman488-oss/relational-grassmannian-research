@@ -179,7 +179,7 @@ def test_task11_weak_supervision_labels_only_unique_prior_gender_candidate(tmp_p
         tmp_path, "task11_ambiguous.txt",
         "1 Mary went to the kitchen.\n"
         "2 Sandra went to the garden.\n"
-        "3 After that she went to the office.\n"
+        "3 she went to the office.\n"
     )
     stories, _ = parse_expansion_source(ambiguous, task_id=11, split="train", include_labels=False)
     report = derive_task11_weak_binding_targets(stories[0])
