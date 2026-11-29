@@ -192,6 +192,14 @@ def test_wave2_runner_records_condition_specific_learning_and_three_hour_stop():
 
 
 
+def test_aggregate_acceptance_returns_and_cross_checks_lane_c_baselines():
+    source = Path("scripts/accept_babi_task11_feasibility.py").read_text()
+    assert "return task11_baselines" in source
+    assert "task11_baselines = None" in source
+    assert "unit_baselines = _assert_unit_integrity(" in source
+    assert "elif unit_baselines != task11_baselines:" in source
+    assert '"lane_c_independent_baselines": task11_baselines' in source
+
 def test_wave2_memory_ceilings_are_recorded_but_deferred_from_task_acceptance():
     runner = Path("scripts/run_babi_task11_feasibility_unit.py").read_text()
     acceptance = Path("scripts/accept_babi_task11_feasibility.py").read_text()

@@ -55,7 +55,7 @@ def _read_jsonl(path: Path) -> list[dict]:
 
 
 def _assert_unit_integrity(unit_dir: Path, metrics: dict, manifest: dict,
-                           *, is_preflight: bool) -> None:
+                           *, is_preflight: bool) -> dict | None:
     if metrics.get("status") != "COMPLETE":
         raise ValueError(f"{metrics.get('run_key')}: unit did not complete resource/integrity gates")
     if metrics.get("source_sha256") != manifest["source"]["sha256"]:
@@ -195,6 +195,8 @@ def _assert_unit_integrity(unit_dir: Path, metrics: dict, manifest: dict,
             raise ValueError("pilot exceeds official Task 11 coreference label claim ceiling")
         if lane_b.get("coreference_edge_metrics", {}).get("status") != "NOT_INDEPENDENTLY_EVALUABLE":
             raise ValueError("Lane B exceeds official Task 11 coreference label claim ceiling")
+        return task11_baselines
+    return None
 
 
 def lane_a_acceptance(evaluation: dict) -> dict:
@@ -241,13 +243,20 @@ def accept(manifest_path: Path, run_root: Path, output_path: Path) -> dict:
     if set(expected) != EXPECTED_CONDITIONS:
         raise ValueError("pilot run matrix differs from frozen four-unit HLA/HLB design")
     summaries = []
+    task11_baselines = None
     lane_a_all_passed = True
     for combination in sorted(EXPECTED_CONDITIONS):
         key = expected[combination]
         if key not in found:
             raise ValueError(f"missing pilot unit {key}")
         unit_dir, metrics = found[key]
-        _assert_unit_integrity(unit_dir, metrics, manifest, is_preflight=False)
+        unit_baselines = _assert_unit_integrity(
+            unit_dir, metrics, manifest, is_preflight=False
+        )
+        if task11_baselines is None:
+            task11_baselines = unit_baselines
+        elif unit_baselines != task11_baselines:
+            raise ValueError("Lane C independent baselines differ across matched pilot units")
         if (metrics["architecture"], metrics["condition"]) != combination:
             raise ValueError(f"{key}: architecture/condition differs from manifest")
         config = _load(unit_dir / "per-run-config.json")

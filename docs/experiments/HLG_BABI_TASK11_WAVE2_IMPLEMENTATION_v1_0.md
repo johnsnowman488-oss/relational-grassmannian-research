@@ -246,3 +246,14 @@ pass the runtime integrity checks and the aggregate acceptance job completes.
 - Implementation review before the next run also made antecedent-witness recovery follow explicit continuity links back to the source name anchor, retained diagnostics on both successful and abstained observed-state decisions, and ensured the aggregate validator reads the complete Lane C report envelope rather than a task-only subobject.
 
 - Workflow trigger coverage was expanded so changes to the Task 11 source adapter and its observed-state, adapter, prediction and integration tests also trigger Wave 2 on the dedicated branch. This closes a path-filter gap that otherwise allowed a grounding change to receive repository CI without rerunning the four-unit feasibility matrix.
+
+
+## 12. Aggregate acceptance scope repair - 2026-11-29
+
+Wave 2 run #30 (46262915395, commit 846c6313df9efbde23bc03e585c2b81b01e58140) completed all four authorized pilot units and uploaded their evidence. Aggregate acceptance then failed during report assembly with NameError: task11_baselines is not defined. The Lane C baseline mapping was validated inside _assert_unit_integrity but was not returned to the caller constructing the aggregate report.
+
+The repair returns the validated Task 11 Lane C mapping from the integrity helper and captures it in accept(). The first matched unit supplies the report mapping; each remaining unit must contain an exactly equal mapping or aggregate acceptance fails with an explicit cross-unit consistency error. Baseline definitions and scores are not recomputed or changed.
+
+Regression coverage checks that the validated mapping is returned, carried into the aggregate report and cross-checked across units. The four run #30 unit artifacts remain immutable and are intended inputs for a separate aggregate-only reacceptance. No matrix unit is to be rerun solely to repair this report-scope defect.
+
+All research safeguards remain unchanged: four matched HLA/HLB by learning/no-learning units, frozen source/manifest/partition and native identities, independent Lane C baselines, no evaluator-label access during prediction, exact rollback/restore/replay, unchanged Lane A thresholds, the 10,800-second operational ceiling, and explicit reporting of memory qualification exceedances. This repair does not establish coreference-edge accuracy and does not authorize official-test, confirmatory, 120-unit, or scaling-qualification work.
