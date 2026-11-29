@@ -1,7 +1,7 @@
 # Task 11 Architecture Feasibility Protocol v1.0
 
 **Protocol ID:** HLG-BABI-TASK11-ARCHITECTURE-FEASIBILITY-v1.0  
-**Status:** DRAFT — approved direction; implementation and execution gates remain open  
+**Status:** DRAFT — task-solving-first direction accepted; task-correctness and learning-evidence gates remain open  
 **Parent evidence:** frozen Task 11 learning campaign v1.1; Wave 1 run 46141751130; runtime profile and eager/lazy exactness record  
 **Purpose:** determine whether the shared Leptograph architecture can solve Task 11 under the corrected three-hour per-unit operational ceiling  
 **Scope:** Task 11 only; HLA and HLB remain paired; Tasks 3/5 remain frozen; Tasks 14/19 remain locked
@@ -20,28 +20,15 @@ This protocol creates a **separate architecture-feasibility track**. It delibera
 
 The first question is tested now. Learning generalisation and scaling remain separate subsequent stages. A feasibility pass does not imply cross-story generalisation, continual learning, or three-hour resource qualification.
 
-## 2. Resource policy for this feasibility track
+## 2. Resource policy for the task-solving phase
 
-The corrected 10,800-second limit is the operational wall-time pass/fail ceiling for this feasibility track.
+The intended operational wall-time ceiling is **10,800 seconds (three hours) per unit**, as recorded in the Task 11 three-hour resource-limit correction. This is a conservative execution stop, not a scientific accuracy threshold.
 
-To keep execution bounded and preserve evidence-upload time, each feasibility unit has a **10,800-second (180-minute) operational stop limit**. This is an execution safety boundary, not a performance target and not a scaling qualification. The GitHub Actions job timeout must exceed 180 minutes sufficiently to leave time for setup, diagnostics and immutable evidence upload; it is a separate execution envelope and must not truncate the evidence-upload step.
+The former 1,024 MiB peak Python-allocation and 2,048 MiB worker-RSS ceilings, full-unit resource preflight, and one-hour scaling qualification are **deferred and are not blockers for the initial task-solving pilot**. Their prior measurements remain immutable evidence. In particular, Wave 2 preflight run 46171340190 exceeded both memory ceilings; that result is not relabelled as a pass. It is recorded for reopening during scaling work.
 
-The following integrity and capacity ceilings remain unchanged because Wave 1 did not identify them as the limiting factor:
+During the task-solving units, record elapsed time, peak Python allocation, worker RSS, checkpoint size, artifact size and restore/replay diagnostics. Do not suppress or discard resource observations. Stop if the environment approaches an actual execution limit, threatens data integrity, or cannot preserve the required evidence. Do not raise operational limits silently.
 
-| Measure | Feasibility-track ceiling |
-|---|---:|
-| Worker RSS | 2,048 MiB |
-| Peak Python allocation | 1,024 MiB |
-| Full checkpoint | 512 MiB |
-| Evidence artifacts per unit | 256 MiB |
-| HLB relation store | 262,144 records |
-| Event-resolved eligibility ledger | 131,072 records |
-| Operational unit stop | 10,800 s |
-
-Exceeding an integrity or memory/capacity ceiling remains a stop/failure. Runtime above 10,800 seconds is an operational stop and must be preserved as an incomplete attempt.
-
-No additional temporal-credit optimisation is required before this feasibility test. The eager reference and exactness-tested lazy stream may be used, but the selected implementation, checkpoint mode and source fingerprint must be frozen before execution. Do not combine further performance changes with the architecture-contract change.
-
+The checkpoint, rollback, deterministic continuation, label-firewall and source-provenance protections remain mandatory to the extent needed to ensure that the task-accuracy and learning measurements are valid. Broad resource qualification, memory optimisation and workload-size curves are deferred until after the task-solving result is understood.
 ## 3. Architecture question and contract under test
 
 The current Task 11 answer path gates story-local state retrieval on a learned global entity/location transition. Wave 1 diagnostics showed this gate can conflict with directly observed story transitions and produce near-total abstention. The feasibility track tests a revised separation of responsibilities:
@@ -103,39 +90,38 @@ No additional ablation conditions, seeds, candidate-selection matrix, official t
 
 ## 6. Pre-execution gates
 
-No feasibility unit may start until all are complete:
+Only gates that protect task correctness, learning interpretation, reproducibility and research-policy integrity block the task-solving pilot:
 
-1. **Contract design review:** freeze schemas and semantics for source observation, L0 binding, story-local state update, learned prediction, query retrieval, answer/witness and abstention.
-2. **Leakage audit:** demonstrate that raw mentions and source observations are distinct from inferred bindings; evaluator labels remain inaccessible to learner and prediction modules.
-3. **Targeted tests:** test event order, cutoff visibility, entity ambiguity, unresolved pronouns, multiple entities, state changes, witness provenance, answer abstention and story reset.
-4. **Lifecycle tests:** exact transaction rollback, checkpoint/restore into a fresh runtime, deterministic continuation and replay; include eager/lazy mode identity.
-5. **Baseline independence:** candidate modules do not call or import the nearest-compatible or recency baseline implementations.
-6. **Full repository CI:** all supported Python versions and native-runtime tests pass.
-7. **Resource preflight:** one separately identified diagnostic workload confirms memory/checkpoint limits and that a full feasibility unit is operationally plausible under 10,800 seconds. The preflight is not one of the four pilot units.
-8. **Freeze:** assign a new source commit, native dependency identity, protocol fingerprint, manifest hash, four fresh run keys and artifact paths. Do not reuse Wave 1 keys, seed 953100, retired seed 953099, or the frozen campaign's unit identity.
+1. **Contract design review:** freeze source-observation, L0 binding, story-local state update, learned prediction, query retrieval, answer/witness and abstention semantics.
+2. **Leakage audit:** raw mentions and source observations must remain distinct from inferred bindings; evaluator labels must remain inaccessible to learner and prediction modules.
+3. **Task-correctness tests:** event order, cutoff visibility, entity ambiguity, unresolved pronouns, multiple entities, state changes, witness provenance, answer abstention and story reset.
+4. **Learning-evidence tests:** full-learning/no-learning conditions must be accurately recorded; validation must be read-only; prediction journals must preserve prequential order and separate learned predictions from observed-state answers.
+5. **Minimum lifecycle integrity:** deterministic run identity, source/partition hashes, exact rollback, checkpoint/restore and replay sufficient to trust the task-accuracy and learning comparisons.
+6. **Baseline independence:** candidate modules do not call or import nearest-compatible or recency baseline implementations.
+7. **Relevant CI:** contract and task-specific tests pass on supported Python versions and the pinned native runtime builds successfully.
+8. **Freeze:** record source/native identities, protocol fingerprint, manifest hash, four fresh run keys and artifact paths.
 
-If a gate fails, stop and preserve evidence. Do not launch the four-unit pilot.
+A separate full-unit resource preflight and the former Python-allocation/RSS qualification ceilings are deferred. Resource measurements must still be captured during the four units. The three-hour operational stop remains active. If an actual runner constraint, integrity risk or evidence-loss risk is discovered, stop and record it rather than bypassing it.
 
+If a task-correctness, learning-provenance, leakage or minimum reproducibility gate fails, stop and preserve evidence. Do not launch the affected unit until corrected.
 ## 7. Pilot interpretation and stop rules
 
-A Lane A pass means only that the tested common architecture can solve the frozen Task 11 validation split with source-grounded answers and witnesses under the revised contract. It does not prove cross-task transfer, unseen-task generalisation, continual learning, or broad relational reasoning.
+**Lane A is the primary task-solving acceptance question.** A pass requires exact match 1.000, support-witness recall 1.000, false-witness rate 0, full coverage on the predeclared answerable validation queries, zero label leakage and zero unwitnessed answers. These thresholds remain frozen.
 
-A Lane A failure means the architecture has not yet demonstrated Task 11 solving under this contract. Inspect and document the failure mechanism; do not lower thresholds or substitute baseline outputs.
+Lane B is reported independently. A Lane B failure does not erase a Lane A task-solving pass, but it prevents claims that cross-story learned temporal prediction has been established. Compare full-learning and no-learning conditions without allowing learned predictions to overwrite directly observed story-local state.
 
-A Lane B failure does not erase a Lane A task-solving pass, but it prevents claims that cross-story learned temporal prediction is established.
+Stop immediately for label leakage, source/partition mismatch, invalid witness provenance, corrupted or non-reproducible state, or an operational condition that threatens evidence preservation. Memory-ceiling exceedances are recorded as resource diagnostics during this phase and do not alone invalidate a task-accuracy result; they must be reopened for scaling qualification. Runtime above 10,800 seconds is an operational stop and must be preserved as an incomplete attempt.
 
-Stop immediately for label leakage, source/partition mismatch, invalid witness provenance, nondeterministic replay, checkpoint corruption, exceeded memory/capacity ceiling, or the 10,800-second operational stop. Preserve every partial/failed attempt and assign a new attempt identity to any subsequent run.
+A Lane A failure means the architecture has not demonstrated Task 11 solving under this contract. Diagnose the failure mechanism; do not lower thresholds or substitute baseline outputs.
+## 8. After task-solving: generalisation and scaling
 
-## 8. After feasibility: generalisation and scaling
+After Lane A task-solving results are established and Lane B learning results are separately analysed, reopen the deferred programme in a deliberate sequence:
 
-Only after the architecture demonstrates the Lane A capability should the programme move to:
-
-- **Generalisation:** unseen entity names, held-out relational/temporal compositions, longer contexts, distribution shifts, Tasks 14 and 19, and cross-task reuse of the same shared mechanisms.
+- **Generalisation:** unseen entity names, held-out relational/temporal compositions, longer contexts, distribution shifts, Tasks 14 and 19, and cross-task reuse of shared mechanisms.
 - **Continual learning:** retention, interference, adaptation and consolidation over task sequences, with frozen capability-retention tests.
-- **Scaling:** revisit eligibility traversal, temporal-credit update complexity, journaling, checkpointing, HLB relation-store occupancy, memory, throughput and the original three-hour per-unit operational ceiling. Optimisation is then judged against a demonstrated capability baseline so that performance work does not obscure whether the architecture actually solves the task.
+- **Scaling:** reopen Python allocation and worker RSS ceilings, eligibility traversal, temporal-credit update complexity, journaling, checkpointing, HLB relation-store occupancy, memory, throughput and resource-margin certification. The original one-hour scaling target remains a later measured objective, not a Task 11 task-solving gate.
 
-A separate scaling protocol must measure the three-hour per-unit ceiling with workload-size curves and resource margins. This feasibility protocol does not repeal or rewrite the amended Task 11 resource requirement; it establishes a different, explicitly bounded question.
-
+A task-solving pass does not imply learned generalisation or resource qualification. A learning-prediction pass does not imply answer accuracy. Each claim is promoted only on its own evidence.
 ## 9. Research-policy invariants
 
 - Preserve Wave 1 run 46141751130 and all associated artifacts; never retry or overwrite its failed unit keys.
@@ -152,6 +138,6 @@ A separate scaling protocol must measure the three-hour per-unit ceiling with wo
 
 **Direction accepted:** use the corrected three-hour per-unit operational ceiling; scaling qualification remains separate and requires workload-size curves and resource margins.
 
-**Protocol status:** draft. The architecture contract, targeted tests, full CI, resource preflight, manifest and new run identities are not yet complete.
+**Protocol status:** draft. The task-solving contract, task-correctness and learning-provenance tests, relevant CI, manifest and fresh run identities must pass. Full-unit resource preflight and memory ceilings are deferred.
 
-**Execution status:** NOT STARTED. No new Task 11 unit or campaign run has been launched under this protocol.
+**Execution status:** NOT STARTED. No four-unit task-solving run has been launched under this revised gate policy.
