@@ -173,6 +173,7 @@ def test_wave2_runner_records_condition_specific_learning_and_three_hour_stop():
     runner = Path("scripts/run_babi_task11_feasibility_unit.py").read_text()
     acceptance = Path("scripts/accept_babi_task11_feasibility.py").read_text()
     assert "UNIT_STOP_SECONDS = 10800" in runner
+    assert "from rgm.experiments.babi_expansion_baselines import evaluate_baselines" in runner
     assert '"learning_enabled_during_fit": condition != "no_learning"' in runner
     assert 'config.get("learning_enabled_during_fit") != (metrics.get("condition") == "full_learning")' in acceptance
     assert 'config.get("learning_enabled_during_validation") is not False' in acceptance

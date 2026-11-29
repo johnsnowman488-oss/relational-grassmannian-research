@@ -199,3 +199,35 @@ fresh checkpoint restore, deterministic continuation/replay, and the
 10,800-second stop. The former memory ceilings remain recorded diagnostics,
 not passes. No 120-unit campaign, official-test evaluation, or scaling
 qualification is authorised by this launch.
+
+
+## 11. Wave 2 pilot execution failure and runner correction — 2026-11-29
+
+Wave 2 run #26 (`46219474029`, commit
+`5d6dc0a7d7ceb21f31beb8175ba0e3aa3f18dec7`) passed both Python contract
+matrices (641 tests each), the pinned native build, and frozen source/partition/
+run-identity preparation. All four authorized matrix units then entered the
+runner and failed at the same baseline-scoring call:
+
+`NameError: name 'evaluate_baselines' is not defined`
+
+The runner called the shared independent-baseline evaluator but had omitted its
+import from `rgm.experiments.babi_expansion_baselines`. This is a runner wiring
+defect, not a model result or a scientific acceptance failure. The four
+unit-specific artifacts were uploaded as failure diagnostics; none is valid
+evidence for task accuracy, learning effectiveness, or the aggregate decision.
+The aggregate verifier was skipped because all four unit jobs failed.
+
+Correction: import the already-existing shared `evaluate_baselines` function
+directly into the Wave 2 runner and add a contract regression assertion that
+the runner imports that exact implementation. The evaluator implementation,
+baseline definitions, prediction/label boundary, acceptance thresholds, seed,
+frozen source, partitions, native pin, and four condition identities are
+unchanged. No fallback baseline or alternate scoring path is introduced.
+
+The repository CI run #1201 on this source revision passed (the earlier
+approval-fixture regression was already corrected before that run). The
+remaining blocker identified in run #26 is therefore the missing runner import.
+The next marked push reruns the complete prerequisite chain and all four units;
+scientific execution is considered successful only if all four unit artifacts
+pass the runtime integrity checks and the aggregate acceptance job completes.

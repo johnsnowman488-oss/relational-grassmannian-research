@@ -20,6 +20,7 @@ import tracemalloc
 from rgm.experiments.babi_expansion_adapters import (
     parse_expansion_source,
 )
+from rgm.experiments.babi_expansion_baselines import evaluate_baselines
 from rgm.experiments.babi_expansion_preflight import _fit_validation_split
 from rgm.experiments.babi_expansion_runtime import BabiExpansionRuntime
 from rgm.experiments.babi_task11_prediction import (
