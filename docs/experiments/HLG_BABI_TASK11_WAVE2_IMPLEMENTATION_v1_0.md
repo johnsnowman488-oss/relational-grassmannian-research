@@ -105,3 +105,27 @@ No Wave 2 preflight or pilot unit has been launched by this implementation. The 
 ## 8. Claim ceiling
 
 A future Lane A pass would establish only that the tested common architecture solves this Task 11 validation split under the declared observation-grounding contract and bounded execution. It would not establish independent coreference-edge accuracy, learning generalisation, unseen-entity transfer, continual learning, cross-task relational reasoning, performance on official test data, or the original one-hour scaling target.
+
+
+## 8. Audit record — 2026-11-29
+
+The canonical Wave 2 CI and resource findings are recorded in
+`evidence/TASK11_WAVE2_AUDIT_RUN_46171340190.md`. The intended Task 11 unit
+wall ceiling is corrected to 10,800 seconds by
+`evidence/TASK11_THREE_HOUR_RESOURCE_LIMIT_CORRECTION_v1_0.md`; the old
+3,600-second and 9,000-second workflow values are retained only as historical
+configuration facts.
+
+The Wave 2 push run 46171340190 passed Python 3.10/3.12 contract suites,
+native build and frozen manifest preparation. Its HLB/full-learning preflight
+completed in 4,416.3 seconds but exceeded the unchanged Python allocation and
+worker RSS ceilings. Checkpoint, artifact, rollback, restore and deterministic
+replay checks passed. No evaluator, official-test or confirmatory labels were
+loaded. The four pilot units were skipped.
+
+A provenance defect was identified: the runner hard-coded
+`learning_enabled_during_fit=true` in all condition configs. The audit branch
+now derives this field from the run condition and the acceptance script checks
+it. This correction still requires CI verification. The workflow path filter
+and job timeout/upload buffer remain open. Protocol status remains DRAFT;
+pilot authorization remains false.
