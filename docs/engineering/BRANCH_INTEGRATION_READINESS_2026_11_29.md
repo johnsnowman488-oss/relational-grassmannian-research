@@ -1,7 +1,7 @@
 # Branch integration readiness — 2026-11-29
 
 **Purpose:** Record whether the substantial unsynchronized research branches can be finalized as reviewable pull requests without losing lineage or combining incompatible work.  
-**Snapshot:** GitHub repository state inspected 2026-11-29.  
+**Snapshot:** GitHub repository state inspected 2026-11-29, immediately before opening documentation-only PR #66. The counts below are the pre-#66 baseline; PR #66 adds one branch and one open PR.  
 **Default branch:** `main`, head `1d0197253cb1c0215d6094a27be82ab04a88541d`.  
 **Scope:** Inventory and dependency review only. No research branch was merged, rebased, force-pushed or deleted by this review.
 
