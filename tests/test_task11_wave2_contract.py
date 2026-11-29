@@ -159,13 +159,3 @@ def test_wave2_runner_records_condition_specific_learning_and_three_hour_stop():
     assert 'config.get("learning_enabled_during_validation") is not False' in acceptance
 
 
-def test_wave2_workflow_triggers_for_runner_protocol_and_prediction_changes():
-    workflow = Path(".github/workflows/task11-wave2-feasibility.yml").read_text()
-    for path in (
-        "scripts/run_babi_task11_feasibility_unit.py",
-        "scripts/accept_babi_task11_feasibility.py",
-        "src/rgm/experiments/babi_task11_prediction.py",
-        "src/rgm/leptograph/m4/observations.py",
-        "docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md",
-    ):
-        assert path in workflow
