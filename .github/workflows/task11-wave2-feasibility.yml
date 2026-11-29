@@ -276,7 +276,8 @@ jobs:
         env:
           AUTHORIZE_PILOT: ${{ (github.event_name == 'workflow_dispatch' && inputs.authorize_pilot) || (github.event_name == 'push' && github.ref_name == 'research/task11-wave2-observed-state-v1' && contains(github.event.head_commit.message, '[wave2-pilot]')) }}
         run: |
-          python -c 'from pathlib import Path; statuses=[line.strip() for line in Path("docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md").read_text(encoding="utf-8").splitlines() if line.strip().startswith("**Status:**")]; assert statuses == ["**Status:** APPROVED"], statuses'
+          test "$AUTHORIZE_PILOT" = "true"
+          python scripts/verify_task11_protocol_approval.py
       - name: Execute fresh matched Wave 2 unit
         env:
           GFE_CORE_LIB: ${{ github.workspace }}/native/libgfe_core.so
