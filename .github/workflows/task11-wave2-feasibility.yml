@@ -221,7 +221,20 @@ jobs:
   pilot-units:
     name: "Wave 2 ${{ matrix.architecture }} / ${{ matrix.condition }} / seed 953110"
     needs: [prepare, build-native]
-    if: github.event_name == 'workflow_dispatch' && inputs.authorize_pilot && needs.prepare.result == 'success'
+    # A workflow_dispatch uses its boolean authorization input. A push can
+    # launch the pilot only with the one-shot [wave2-pilot] commit marker on
+    # this dedicated branch; ordinary path-filtered pushes remain preflight-only.
+    if: >-
+      needs.prepare.result == 'success' &&
+      needs.build-native.result == 'success' &&
+      (
+        (github.event_name == 'workflow_dispatch' && inputs.authorize_pilot) ||
+        (
+          github.event_name == 'push' &&
+          github.ref_name == 'research/task11-wave2-observed-state-v1' &&
+          contains(github.event.head_commit.message, '[wave2-pilot]')
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
@@ -293,7 +306,18 @@ jobs:
   accept:
     name: Verify four matched units, integrity and frozen Lane A criteria
     needs: [prepare, pilot-units]
-    if: always() && github.event_name == 'workflow_dispatch' && inputs.authorize_pilot && needs.prepare.result == 'success' && needs.pilot-units.result == 'success'
+    if: >-
+      always() &&
+      needs.prepare.result == 'success' &&
+      needs.pilot-units.result == 'success' &&
+      (
+        (github.event_name == 'workflow_dispatch' && inputs.authorize_pilot) ||
+        (
+          github.event_name == 'push' &&
+          github.ref_name == 'research/task11-wave2-observed-state-v1' &&
+          contains(github.event.head_commit.message, '[wave2-pilot]')
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

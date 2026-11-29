@@ -134,21 +134,21 @@ def test_common_grounder_accepts_finite_runtime_clock_ticks():
 
 
 
-def test_wave2_workflow_defaults_to_preflight_only_and_requires_protocol_approval():
+def test_wave2_workflow_requires_dispatch_or_one_shot_authorized_push():
     workflow = Path(".github/workflows/task11-wave2-feasibility.yml").read_text()
     protocol = Path(
         "docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md"
     ).read_text()
+    assert "authorize_pilot:" in workflow
+    assert "default: true" in workflow
+    assert "run_resource_preflight:" in workflow
     assert "default: false" in workflow
-    assert (
-        "if: github.event_name == 'workflow_dispatch' && inputs.authorize_pilot &&"
-    ) in workflow
-    assert (
-        "if: always() && github.event_name == 'workflow_dispatch' && "
-        "inputs.authorize_pilot &&"
-    ) in workflow
+    assert "github.event_name == 'workflow_dispatch' && inputs.authorize_pilot" in workflow
+    assert "github.event_name == 'push'" in workflow
+    assert "github.ref_name == 'research/task11-wave2-observed-state-v1'" in workflow
+    assert "contains(github.event.head_commit.message, '[wave2-pilot]')" in workflow
+    assert "needs.pilot-units.result == 'success'" in workflow
     assert "**Status:** DRAFT" in protocol
-    assert "run_resource_preflight" in workflow
     assert "needs: [prepare, build-native]" in workflow
     assert "needs: [prepare, resource-preflight, build-native]" not in workflow
     assert "timeout-minutes: 240" in workflow
