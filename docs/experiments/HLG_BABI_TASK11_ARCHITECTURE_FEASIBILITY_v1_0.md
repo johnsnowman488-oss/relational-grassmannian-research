@@ -10,21 +10,21 @@
 
 ## 1. Decision and separation of acceptance questions
 
-The original Task 11 campaign v1.1 remains frozen with its 3,600-second per-unit wall ceiling. Its two full-learning Wave 1 attempts failed that resource gate and remain immutable historical evidence. They are not rerun, relabelled or overwritten.
+The original Task 11 campaign v1.1 files and Wave 1 evidence remain immutable. The separate Task 11 resource-limit correction records that the intended per-unit wall ceiling is 10,800 seconds; Wave 1's 3,600-second failure classification is preserved as historical workflow output but is superseded for resource interpretation. The Wave 1 units are not rerun, relabelled or overwritten.
 
 This protocol creates a **separate architecture-feasibility track**. It deliberately separates:
 
 1. **Architecture/task-solving feasibility:** can the common Leptograph pipeline ground entities, update story-local relational/temporal state from source evidence, retrieve the correct state at a query cutoff, and return correct answers with valid witnesses?
 2. **Learning/generalisation:** what reusable structure is learned across stories, what predictions transfer to unseen entities or compositions, and whether learned capabilities persist across tasks and continued experience?
-3. **Scaling/resource qualification:** can the accepted architecture meet the one-hour unit target and larger workload/resource targets?
+3. **Scaling/resource qualification:** can the accepted architecture meet the corrected three-hour per-unit operational ceiling and larger workload/resource targets?
 
-The first question is tested now. Learning generalisation and scaling remain separate subsequent stages. A feasibility pass does not imply cross-story generalisation, continual learning, or one-hour resource qualification.
+The first question is tested now. Learning generalisation and scaling remain separate subsequent stages. A feasibility pass does not imply cross-story generalisation, continual learning, or three-hour resource qualification.
 
 ## 2. Resource policy for this feasibility track
 
-The 3,600-second limit is **not applied as a feasibility pass/fail criterion** in this protocol.
+The corrected 10,800-second limit is the operational wall-time pass/fail ceiling for this feasibility track.
 
-To keep execution bounded and preserve evidence-upload time, each feasibility unit has a **10,800-second (180-minute) operational stop limit**. This is an execution safety boundary, not a performance target and not a scaling qualification. The existing 180-minute GitHub Actions job timeout leaves up to 30 minutes for setup, diagnostics and immutable evidence upload; workflow configuration must enforce the unit stop before that job timeout.
+To keep execution bounded and preserve evidence-upload time, each feasibility unit has a **10,800-second (180-minute) operational stop limit**. This is an execution safety boundary, not a performance target and not a scaling qualification. The GitHub Actions job timeout must exceed 180 minutes sufficiently to leave time for setup, diagnostics and immutable evidence upload; it is a separate execution envelope and must not truncate the evidence-upload step.
 
 The following integrity and capacity ceilings remain unchanged because Wave 1 did not identify them as the limiting factor:
 
@@ -38,7 +38,7 @@ The following integrity and capacity ceilings remain unchanged because Wave 1 di
 | Event-resolved eligibility ledger | 131,072 records |
 | Operational unit stop | 10,800 s |
 
-Exceeding an integrity or memory/capacity ceiling remains a stop/failure. Runtime above 3,600 seconds is reported, not treated as an architecture failure in this track. Runtime above 9,000 seconds is an operational stop and must be preserved as an incomplete attempt.
+Exceeding an integrity or memory/capacity ceiling remains a stop/failure. Runtime above 10,800 seconds is an operational stop and must be preserved as an incomplete attempt.
 
 No additional temporal-credit optimisation is required before this feasibility test. The eager reference and exactness-tested lazy stream may be used, but the selected implementation, checkpoint mode and source fingerprint must be frozen before execution. Do not combine further performance changes with the architecture-contract change.
 
@@ -134,7 +134,7 @@ Only after the architecture demonstrates the Lane A capability should the progra
 - **Continual learning:** retention, interference, adaptation and consolidation over task sequences, with frozen capability-retention tests.
 - **Scaling:** revisit eligibility traversal, temporal-credit update complexity, journaling, checkpointing, HLB relation-store occupancy, memory, throughput and the original three-hour per-unit operational ceiling. Optimisation is then judged against a demonstrated capability baseline so that performance work does not obscure whether the architecture actually solves the task.
 
-A separate scaling protocol must measure the three-hour per-unit ceiling with workload-size curves and resource margins. This feasibility protocol does not repeal or rewrite the original v1.1 resource requirement; it establishes a different, explicitly bounded question.
+A separate scaling protocol must measure the three-hour per-unit ceiling with workload-size curves and resource margins. This feasibility protocol does not repeal or rewrite the amended Task 11 resource requirement; it establishes a different, explicitly bounded question.
 
 ## 9. Research-policy invariants
 
@@ -150,7 +150,7 @@ A separate scaling protocol must measure the three-hour per-unit ceiling with wo
 
 ## 10. Current status
 
-**Direction accepted:** remove the one-hour ceiling as a Task 11 architecture-feasibility gate and defer that target to the later scaling stage.
+**Direction accepted:** use the corrected three-hour per-unit operational ceiling; scaling qualification remains separate and requires workload-size curves and resource margins.
 
 **Protocol status:** draft. The architecture contract, targeted tests, full CI, resource preflight, manifest and new run identities are not yet complete.
 
