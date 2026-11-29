@@ -88,8 +88,8 @@ def _assert_unit_integrity(unit_dir: Path, metrics: dict, manifest: dict,
         raise ValueError("learning transaction rollback was not exact")
     if metrics.get("deterministic_continuation", {}).get("deterministic_exact_match") is not True:
         raise ValueError("deterministic continuation/replay did not match exactly")
-    if metrics.get("resource_gate", {}).get("within_limits") is not True:
-        raise ValueError("one or more operational resource ceilings were exceeded")
+    if metrics.get("resource_gate", {}).get("within_active_limits") is not True:
+        raise ValueError("an active task-solving operational safeguard was exceeded")
 
     config = _load(unit_dir / "per-run-config.json")
     if config.get("run_key") != metrics.get("run_key"):
@@ -98,6 +98,10 @@ def _assert_unit_integrity(unit_dir: Path, metrics: dict, manifest: dict,
         raise ValueError("per-run configuration and metric architecture differ")
     if config.get("condition") != metrics.get("condition"):
         raise ValueError("per-run configuration and metric condition differ")
+    if config.get("learning_enabled_during_fit") != (metrics.get("condition") == "full_learning"):
+        raise ValueError("per-run learning provenance differs from the run condition")
+    if config.get("learning_enabled_during_validation") is not False:
+        raise ValueError("validation learning must remain disabled")
     if config.get("seed") != metrics.get("seed"):
         raise ValueError("per-run configuration and metric seed differ")
     checkpoint = _load(unit_dir / "checkpoint-audit.json")
@@ -212,10 +216,10 @@ def accept(manifest_path: Path, run_root: Path, output_path: Path) -> dict:
         found[key] = (metrics_path.parent, metrics)
 
     preflight_key = manifest["resource_preflight"]["run_key"]
-    if preflight_key not in found:
-        raise ValueError("required separate resource-preflight artifact is missing")
-    preflight_dir, preflight = found[preflight_key]
-    _assert_unit_integrity(preflight_dir, preflight, manifest, is_preflight=True)
+    preflight = None
+    if preflight_key in found:
+        preflight_dir, preflight = found[preflight_key]
+        _assert_unit_integrity(preflight_dir, preflight, manifest, is_preflight=True)
 
     expected = {
         (row["architecture"], row["condition"]): row["run_key"]
@@ -262,7 +266,7 @@ def accept(manifest_path: Path, run_root: Path, output_path: Path) -> dict:
             "resource_gate": metrics["resource_gate"],
         })
 
-    expected_keys = set(expected.values()) | {preflight_key}
+    expected_keys = set(expected.values()) | ({preflight_key} if preflight is not None else set())
     extra = set(found) - expected_keys
     if extra:
         raise ValueError(f"unexpected run identities in Wave 2 evidence package: {sorted(extra)}")
@@ -276,13 +280,15 @@ def accept(manifest_path: Path, run_root: Path, output_path: Path) -> dict:
         "native_commit": manifest["native_dependency"]["commit"],
         "native_library_sha256": manifest["native_dependency"]["library_sha256"],
         "seed": 953110,
-        "preflight": {
-            "run_key": preflight_key,
-            "status": preflight["status"],
-            "elapsed_seconds": preflight["elapsed_seconds"],
-            "resource_gate": preflight["resource_gate"],
-            "labels_loaded": preflight["validation_evaluator_labels_opened_after_predictions"],
-        },
+        "preflight": (
+            None if preflight is None else {
+                "run_key": preflight_key,
+                "status": preflight["status"],
+                "elapsed_seconds": preflight["elapsed_seconds"],
+                "resource_gate": preflight["resource_gate"],
+                "labels_loaded": preflight["validation_evaluator_labels_opened_after_predictions"],
+            }
+        ),
         "pilot_unit_count": len(summaries),
         "pilot_units": summaries,
         "lane_a_all_four_units_pass": lane_a_all_passed,

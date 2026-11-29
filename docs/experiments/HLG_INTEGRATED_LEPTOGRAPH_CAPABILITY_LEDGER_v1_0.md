@@ -49,7 +49,7 @@ The initial register deliberately separates concepts that are often collapsed in
 | C09 | Current-evidence readout and replay | HLA | Task-validated in prior H1 replay conditions | Broader data/noise/generalisation conditions |
 | C10 | Adaptation, consolidation and retention | Shared learning lifecycle | Proposed / partially implemented | Multi-task sequence, retention and interference evidence |
 | C11 | Integrity, rollback, checkpoint/restore and determinism | Shared runtime lifecycle | Implemented in bounded H0/H1 paths | Lazy temporal-credit path full exactness and runtime requalification |
-| C12 | Resource scaling and execution efficiency | Runtime/profiling layer | Diagnostic profiling only | Full-unit requalification under the unchanged 3,600 s ceiling |
+| C12 | Resource scaling and execution efficiency | Runtime/profiling layer | Diagnostic profiling only; full scaling qualification deferred | Reopen memory/RSS ceilings, workload-size curves and the later one-hour scaling objective after Task 11 task-solving evidence |
 | C13 | Task adapters and unseen-task generalisation | Adapter boundary + common representation | Proposed | Demonstrate reuse without task-specific solver logic |
 
 **Promotion discipline:** C08 and C09 retain the narrow H1 evidence boundary. Their earlier task validation does not imply cross-task, continual or confirmed status. C12 is not task-validated: a bounded diagnostic profile is not a full-unit resource qualification.
@@ -207,24 +207,52 @@ The lazy implementation is accepted as an exactness-tested candidate path, not a
 
 A new requalification path may be considered only after that optimisation (or another measured improvement) passes targeted tests, full CI, resource preflight and a new versioned protocol with fresh run keys. No original Wave 1 key may be reused. The profile artifacts are currently retained by GitHub Actions subject to the repository's maximum retention (90 days); their IDs, internal hashes and ZIP hashes above are recorded here.
 
-### 8.2 Resource-relaxed architecture feasibility — direction accepted
+### 8.2 Task-solving-first direction — ACTIVE
 
-The research decision is now to establish Task 11 architecture/task-solving capability before requiring the one-hour runtime target. The original frozen v1.1 campaign and its 3,600-second limit remain historically authoritative for their own run keys; they are not edited or retried. The NO-GO above applies specifically to **one-hour requalification**, not to a separately versioned architecture-feasibility experiment.
+The research priority is to establish whether the shared Leptograph architecture can **solve Task 11 accurately**, before spending further effort on resource qualification or broad architecture certification. This is the active direction and supersedes the earlier sequencing that made a separate resource preflight a prerequisite to the task-solving pilot.
 
-A new companion protocol has been drafted: [Task 11 Architecture Feasibility Protocol v1.0](HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md).
+The architectural hypothesis is explicit:
 
-The feasibility track uses a 9,000-second (150-minute) operational stop per unit, leaving up to 30 minutes within the existing 180-minute workflow timeout for setup, diagnostics and evidence upload. Runtime above 3,600 seconds is reported but is not a feasibility failure. Existing memory, checkpoint, store-capacity, evidence-integrity and label-firewall limits remain unchanged. This is a bounded feasibility allowance, not an unrestricted run and not a scaling claim.
+1. Source observations update story-local state directly, with event time, availability time, story identity and source provenance preserved.
+2. L0 grounding resolves entity references only where supported; ambiguous references remain ambiguous and must not be resolved by recency alone.
+3. Query retrieval reads the target entity's observed state at the query cutoff and returns source-event witnesses.
+4. Learned temporal prediction remains a distinct lane. It must be scored for its own accuracy, coverage, calibration where defined, and generalisation. It must not block retrieval of a state already established by permitted source observations.
+5. Final answer accuracy and witness correctness are evaluated independently of the learning-prediction score.
 
-The first pilot is four fresh unit identities (HLA/HLB × full_learning/no_learning) under new feasibility seed 953110. It is not part of the frozen 120-unit matrix. The primary question is whether the common architecture can answer Task 11 from source-grounded story-local state and valid witnesses, while learned temporal predictions are measured separately. The existing strict baseline comparator remains independent; no baseline fallback is permitted. The primary validation threshold remains exact match 1.000, witness recall 1.000, false-witness rate 0 and full answerable-query coverage. No threshold is relaxed.
+The primary task-solving target remains exact match 1.000, support-witness recall 1.000, false-witness rate 0, and full coverage on the predeclared answerable validation queries. These thresholds are frozen and must not be weakened after results are seen. The nearest-compatible baseline remains a separate comparator and may never be used as a candidate fallback.
 
-The pilot is **not authorised to launch yet**. Contract design, leakage audit, targeted lifecycle tests, full CI, bounded resource preflight, manifest and fresh run identities must all pass first. No further temporal-credit optimisation is required before this feasibility test; defer performance optimisation to the generalisation/scaling stages, where the architecture's demonstrated capability can serve as the reference.
+The initial comparison remains HLA/HLB × full_learning/no_learning at the fresh Wave 2 seed 953110. The no-learning conditions are essential controls for determining whether source-grounded state solving works independently of cross-story learning. The full-learning conditions establish whether the learned machinery contributes useful prediction or task accuracy rather than merely consuming resources.
 
-This change separates the questions:
-- **Feasibility now:** can the architecture solve the frozen Task 11 validation problem?
-- **Generalisation next:** does the same shared mechanism transfer to unseen entities, compositions and Tasks 14/19, and retain capabilities over continued learning?
-- **Scaling later:** what optimisations are required to recover the one-hour target and scale to larger workloads?
+#### Gate triage for the task-solving phase
 
-The new feasibility protocol does not rewrite the original v1.1 protocol, validate cross-task learning, authorise the remaining 116 units, open official test labels or generate the confirmatory challenge.
+**Remain active — directly protects task correctness or learning claims**
+- Correctness of source observation, entity grounding, cutoff visibility, story reset and state updates.
+- Answer exact match, answerable-query coverage, witness recall and false-witness thresholds.
+- Separate measurement of Lane A observed-state answers and Lane B learned temporal predictions.
+- Learning/no-learning condition identity, training/validation separation, prequential prediction journaling and validation read-only behaviour.
+- Label firewall, source provenance, independent baseline implementation and no hidden deterministic solver/fallback.
+- Minimum deterministic execution and evidence identity needed to reproduce and interpret a result.
+
+**Deferred — close as blockers for this task-solving phase, retain as recorded follow-up work**
+- The former 1,024 MiB Python-allocation and 2,048 MiB worker-RSS qualification ceilings.
+- Full-unit resource preflight as a prerequisite to starting the task-solving experiment.
+- One-hour scaling qualification, workload-size curves, throughput optimisation and resource-margin certification.
+- Broad runtime qualification, storage-capacity scaling and long-horizon checkpoint performance beyond the minimum needed to complete and preserve the task-solving run.
+- Cross-task, continual-learning and sealed generated-challenge promotion gates.
+
+Deferred does not mean passed. The Wave 2 preflight's measured memory exceedances remain recorded as observations and must be reopened for the scaling phase. A conservative operational stop and the GitHub runner's actual execution limits still apply; a run must not be allowed to corrupt state or lose evidence.
+
+#### Execution sequence
+
+1. Finish the small contract/provenance corrections and run the relevant correctness suite.
+2. Freeze the task-solving contract, source/partition identities, seed 953110, code/native identities and four run keys.
+3. Run the four matched units without making the deferred memory ceilings a pilot blocker. Capture elapsed time, Python allocation, RSS, checkpoint and artifact sizes as diagnostics.
+4. Evaluate Lane A task answers and witnesses against the frozen validation targets.
+5. Evaluate Lane B learned predictions separately; report whether learning improves accuracy, coverage or generalisation relative to no-learning controls.
+6. Diagnose failures by mechanism. Do not substitute baseline answers, tune against evaluator labels, or relax thresholds.
+7. Reopen resource/scaling gates only after the task-solving evidence is understood, or earlier if an operational limit threatens safe execution or evidence integrity.
+
+This sequencing is a research-priority change, not a claim that resource qualification passed. The earlier Wave 1 and Wave 2 records remain immutable, and the original v1.1 campaign is not resumed. The four-unit Wave 2 feasibility track remains separate from the 120-unit campaign.
 
 ## 9. Programme sequence and gates
 

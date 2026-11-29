@@ -105,3 +105,38 @@ No Wave 2 preflight or pilot unit has been launched by this implementation. The 
 ## 8. Claim ceiling
 
 A future Lane A pass would establish only that the tested common architecture solves this Task 11 validation split under the declared observation-grounding contract and bounded execution. It would not establish independent coreference-edge accuracy, learning generalisation, unseen-entity transfer, continual learning, cross-task relational reasoning, performance on official test data, or the original one-hour scaling target.
+
+
+## 8. Audit record — 2026-11-29
+
+The canonical Wave 2 CI and resource findings are recorded in
+`evidence/TASK11_WAVE2_AUDIT_RUN_46171340190.md`. The intended Task 11 unit
+wall ceiling is corrected to 10,800 seconds by
+`evidence/TASK11_THREE_HOUR_RESOURCE_LIMIT_CORRECTION_v1_0.md`; the old
+3,600-second and 9,000-second workflow values are retained only as historical
+configuration facts.
+
+The Wave 2 push run 46171340190 passed Python 3.10/3.12 contract suites,
+native build and frozen manifest preparation. Its HLB/full-learning preflight
+completed in 4,416.3 seconds but exceeded the unchanged Python allocation and
+worker RSS ceilings. Checkpoint, artifact, rollback, restore and deterministic
+replay checks passed. No evaluator, official-test or confirmatory labels were
+loaded. The four pilot units were skipped.
+
+A provenance defect was identified: the runner hard-coded
+`learning_enabled_during_fit=true` in all condition configs. The audit branch
+now derives this field from the run condition and the acceptance script checks
+it. This correction still requires CI verification. The workflow path filter
+and job timeout/upload buffer remain open. Protocol status remains DRAFT;
+pilot authorization remains false.
+
+
+## 9. Task-solving-first decision — 2026-11-29
+
+The active research priority is now Task 11 solving accuracy, with learned temporal prediction evaluated separately. This follows the integrated capability ledger v1.0, sections 6 and 8.2. The Wave 2 design's Lane A observed-state answer path is the primary task-solving target; Lane B learned temporal prediction remains a separate learning-evidence target.
+
+The former Python-allocation and worker-RSS qualification ceilings, full-unit resource preflight, and one-hour scaling qualification are deferred and are not blockers for the initial task-solving pilot. The intended operational wall-time stop is three hours (10,800 seconds). Resource measurements must still be captured and reported. The Wave 2 preflight memory exceedances remain failures under the former qualification limits and are not relabelled as passes; they are reopened for the later scaling phase.
+
+Task correctness, exact-match and witness thresholds, learning/no-learning identity, read-only validation, prequential prediction provenance, label isolation, independent baselines, source provenance and minimum reproducibility protections remain active. No hidden baseline fallback or evaluator-label access is permitted.
+
+The updated gate policy is specified in Task 11 Architecture Feasibility Protocol v1.0 and the integrated capability ledger. The protocol remains DRAFT pending the remaining task-correctness, learning-provenance, relevant CI and freeze checks. This decision does not authorize the old 120-unit campaign or alter historical Wave 1/Wave 2 results.
