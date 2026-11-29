@@ -149,3 +149,23 @@ def test_wave2_workflow_defaults_to_preflight_only_and_requires_protocol_approva
     ) in workflow
     assert r"grep -Eq '^\*\*Status:\*\* APPROVED'" in workflow
     assert "**Status:** DRAFT" in protocol
+
+def test_wave2_runner_records_condition_specific_learning_and_three_hour_stop():
+    runner = Path("scripts/run_babi_task11_feasibility_unit.py").read_text()
+    acceptance = Path("scripts/accept_babi_task11_feasibility.py").read_text()
+    assert "UNIT_STOP_SECONDS = 10800" in runner
+    assert '"learning_enabled_during_fit": condition != "no_learning"' in runner
+    assert 'config.get("learning_enabled_during_fit") != (metrics.get("condition") == "full_learning")' in acceptance
+    assert 'config.get("learning_enabled_during_validation") is not False' in acceptance
+
+
+def test_wave2_workflow_triggers_for_runner_protocol_and_prediction_changes():
+    workflow = Path(".github/workflows/task11-wave2-feasibility.yml").read_text()
+    for path in (
+        "scripts/run_babi_task11_feasibility_unit.py",
+        "scripts/accept_babi_task11_feasibility.py",
+        "src/rgm/experiments/babi_task11_prediction.py",
+        "src/rgm/leptograph/m4/observations.py",
+        "docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md",
+    ):
+        assert path in workflow
