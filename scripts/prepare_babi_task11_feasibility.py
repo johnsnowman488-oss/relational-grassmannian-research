@@ -55,6 +55,19 @@ def _sha_file(path: Path) -> str:
     return _sha_bytes(path.read_bytes())
 
 
+def _validate_protocol_status(protocol_text: str) -> None:
+    """Accept the frozen draft state and the explicitly approved pilot state."""
+    statuses = [
+        line.strip() for line in protocol_text.splitlines()
+        if line.strip().startswith("**Status:**")
+    ]
+    if len(statuses) != 1 or statuses[0] not in {
+        "**Status:** NOT STARTED",
+        "**Status:** APPROVED",
+    }:
+        raise ValueError("canonical protocol status section is not recognised")
+
+
 def _phase(stories) -> dict:
     story_ids = [story.story_id for story in stories]
     query_ids = [query.query_id for story in stories for query in story.queries]
@@ -126,8 +139,7 @@ def build_manifest(source_root: Path, protocol_path: Path,
             "Wave 2 must use the canonical Task 11 feasibility protocol v1.0; "
             f"missing clauses: {missing_clauses}"
         )
-    if protocol_text.count("NOT STARTED") < 1:
-        raise ValueError("canonical protocol status section is not recognised")
+    _validate_protocol_status(protocol_text)
 
     stories, learner_labels = parse_expansion_source(
         source_path, task_id=11, split="train", include_labels=False,
