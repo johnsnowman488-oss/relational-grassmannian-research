@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import TypeAlias
 import re
 
+from rgm.leptograph.m4.observations import (
+    ConservativeMentionGrounder, MentionObservation,
+)
+
 
 @dataclass(frozen=True)
 class Task11MentionEvent:
@@ -26,6 +30,7 @@ class Task11MentionEvent:
     observed_at: int
     source_ref: str
     grammatical_gender: str | None = None
+    discourse_marker: str | None = None
 
 
 @dataclass(frozen=True)
@@ -184,12 +189,16 @@ def _label(query_id: str, payload: str, source_ref: str) -> GoldLabel:
     return GoldLabel(query_id, answer, support_ids, source_ref)
 
 
-def parse_task11(path: Path, *, split: str, include_labels: bool = True):
+def parse_task11(path: Path, *, split: str, include_labels: bool = True,
+                 label_query_ids: set[str] | frozenset[str] | None = None):
     """Parse singular coreference and location-state questions for Task 11."""
     stories: dict[int, dict[str, list]] = {}
     labels: list[GoldLabel] = []
+    selected_label_ids = None if label_query_ids is None else set(label_query_ids)
+    if selected_label_ids is not None and not include_labels:
+        raise ValueError("label_query_ids requires include_labels=True")
     move_pattern = re.compile(
-        r"(?:(?:After that|Afterwards|Following that|Then)\s+)?"
+        r"(?:(?P<continuity>After that|Afterwards|Following that|Then)\s+)?"
         r"(?P<mention>[A-Za-z]+)\s+"
         r"(?:went(?:\s+back)?|moved|travelled|traveled|journeyed)\s+"
         r"to\s+the\s+(?P<location>[A-Za-z]+)\.?",
@@ -212,7 +221,7 @@ def parse_task11(path: Path, *, split: str, include_labels: bool = True):
                 event_id, 11, line_no, source_ref, entity=entity
             )
             state["queries"].append(query)
-            if include_labels:
+            if include_labels and (selected_label_ids is None or event_id in selected_label_ids):
                 labels.append(_label(event_id, payload, source_ref))
             continue
 
@@ -227,12 +236,17 @@ def parse_task11(path: Path, *, split: str, include_labels: bool = True):
         state["events"].append(Task11MentionEvent(
             event_id, mention, is_pronoun, location, line_no, source_ref,
             grammatical_gender=_PRONOUN_GENDER.get(mention) if is_pronoun else None,
+            discourse_marker=(match.group("continuity") or "").casefold() or None,
         ))
 
     result = [
         ExpansionStory(v["id"], 11, tuple(v["events"]), tuple(v["queries"]))
         for _, v in sorted(stories.items())
     ]
+    if selected_label_ids is not None:
+        selected = {label.query_id for label in labels}
+        if selected != selected_label_ids:
+            raise ValueError("requested Task 11 evaluator query IDs do not exactly match source labels")
     return result, labels
 
 
@@ -288,54 +302,51 @@ def task11_confirmatory_input_to_story(record: dict) -> ExpansionStory:
 
 
 def derive_task11_weak_binding_targets(story: ExpansionStory) -> dict:
-    """Derive only unambiguous, prior-only weak coreference targets.
+    """Derive prior-only weak targets through the shared L0 mention grounder.
 
-    This is a separate supervision stream, not a parser annotation and never
-    materializes a coreference relation in the observed evidence store. A pronoun
-    is labelled only when exactly one distinct named entity of matching gender
-    has been observed earlier. Ambiguous or unsupported cases are quarantined.
+    The adapter maps parsed mentions, lexical gender cues and explicit source
+    continuity markers into the common architecture contract. The common
+    grounder, not this task adapter, applies the prior-only binding rules.
     """
     if story.task_id != 11:
         raise ValueError("Task 11 weak supervision received another task's story")
-    history: dict[str, list[tuple[str, str]]] = {}
-    targets: list[Task11WeakBindingTarget] = []
-    abstentions: list[dict] = []
-    for event in story.events:
-        if not isinstance(event, Task11MentionEvent):
-            raise TypeError("Task 11 story contains a non-Task-11 event")
-        mention = event.surface_mention.casefold()
-        if not event.is_pronoun:
-            gender = event.grammatical_gender or _NAME_GENDER.get(mention)
-            if gender in {"female", "male"}:
-                history.setdefault(gender, []).append((mention, event.event_id))
-            continue
-        gender = event.grammatical_gender or _PRONOUN_GENDER.get(mention)
-        candidates = history.get(gender, []) if gender else []
-        entities = {entity for entity, _ in candidates}
-        if len(entities) != 1:
-            abstentions.append({
-                "mention_event_id": event.event_id,
-                "source_ref": event.source_ref,
-                "reason": "no_compatible_anchor" if not entities else "ambiguous_gender_candidates",
-                "candidate_entity_count": len(entities),
-            })
-            continue
-        entity = next(iter(entities))
-        antecedent_event_id = next(event_id for candidate, event_id in reversed(candidates)
-                                   if candidate == entity)
-        targets.append(Task11WeakBindingTarget(
-            event.event_id, antecedent_event_id, entity, event.source_ref,
-        ))
+    observations = tuple(MentionObservation(
+        event.event_id, event.surface_mention, event.is_pronoun,
+        event.observed_at, event.source_ref,
+        event.grammatical_gender or (
+            _PRONOUN_GENDER.get(event.surface_mention.casefold())
+            if event.is_pronoun else _NAME_GENDER.get(event.surface_mention.casefold())
+        ),
+        explicit_continuity=event.discourse_marker is not None,
+    ) for event in story.events if isinstance(event, Task11MentionEvent))
+    if len(observations) != len(story.events):
+        raise TypeError("Task 11 story contains a non-Task-11 event")
+    grounding = ConservativeMentionGrounder.resolve(observations)
+    targets = tuple(Task11WeakBindingTarget(
+        row.event_id, row.antecedent_event_id, row.entity_id, row.source_ref,
+        rule_id=(
+            "task11.explicit-discourse-continuity.v1"
+            if row.target_kind == "discourse_continuity_coreference"
+            else "task11.unique-gender-anchor.v1"
+        ),
+    ) for row in grounding.bindings
+      if row.target_kind in {"weak_coreference", "discourse_continuity_coreference"})
+    abstentions = tuple({
+        "mention_event_id": row.event_id,
+        "source_ref": row.source_ref,
+        "reason": row.reason,
+        "candidate_entity_count": len(row.candidate_entity_ids),
+        "candidate_entity_ids": row.candidate_entity_ids,
+    } for row in grounding.unresolved)
     return {
         "schema": "HLG-BABI-TASK11-WEAK-SUPERVISION-v1",
         "story_id": story.story_id,
-        "rule_id": "task11.unique-gender-anchor.v1",
-        "targets": tuple(targets),
-        "abstentions": tuple(abstentions),
+        "rule_id": "task11.prior-only-explicit-continuity.v2",
+        "targets": targets,
+        "abstentions": abstentions,
         "not_gold_labels": True,
         "evidence_mutations": 0,
     }
-
 
 def derive_task11_training_bindings(story: ExpansionStory) -> dict:
     """Create a separate training-only L0/L1 binding stream from source mentions.
@@ -487,13 +498,25 @@ def parse_task19(path: Path, *, split: str, include_labels: bool = True):
     return result, labels
 
 
-def parse_expansion_source(path: Path, *, task_id: int, split: str,
-                           include_labels: bool = True):
+def parse_expansion_source(
+    path: Path, *, task_id: int, split: str,
+    include_labels: bool = True,
+    label_query_ids: set[str] | frozenset[str] | None = None,
+):
     adapters = {11: parse_task11, 14: parse_task14, 19: parse_task19}
     try:
         parser = adapters[task_id]
     except KeyError as exc:
         raise ValueError(f"no expansion adapter for Task {task_id}") from exc
+    if task_id == 11:
+        return parser(
+            path, split=split, include_labels=include_labels,
+            label_query_ids=label_query_ids,
+        )
+    if label_query_ids is not None:
+        raise ValueError(
+            "selective evaluator-label materialization is supported only for Task 11"
+        )
     return parser(path, split=split, include_labels=include_labels)
 
 

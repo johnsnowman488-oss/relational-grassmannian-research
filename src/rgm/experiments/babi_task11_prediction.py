@@ -23,6 +23,11 @@ from rgm.experiments.babi_expansion_adapters import (
 from rgm.leptograph.m4.learning import fingerprint
 from rgm.leptograph.m4.composition import Entity
 
+from rgm.leptograph.m4.observations import (
+    ConservativeMentionGrounder, MentionObservation,
+    ObservedStateLedger, ObservedStateRecord,
+)
+
 
 def task11_prediction_model_fingerprint(adapter: Any) -> str:
     """Fingerprint the frozen predictor state once per validation partition."""
@@ -42,6 +47,7 @@ class Task11AnswerDecision:
     model_context: str | None
     model_fingerprint: str
     grounding_event_ids: tuple[str, ...]
+    grounding_diagnostics: tuple[dict[str, Any], ...] = ()
 
 
 def predict_task11_from_learned_state(
@@ -182,6 +188,116 @@ def predict_task11_from_learned_state(
     )
 
 
+def predict_task11_from_observed_state(
+    story: ExpansionStory, query: ExpansionQuery,
+) -> Task11AnswerDecision:
+    """Retrieve source-grounded story state through shared L0/L2 primitives.
+
+    This path has no learner argument and cannot inspect learned state or
+    evaluator labels. The adapter only maps parsed events into the common
+    mention-grounding contract; the common ledger performs as-of retrieval.
+    """
+    if story.task_id != 11 or query.task_id != 11:
+        raise ValueError("Task 11 observed-state predictor received another task's input")
+    if query.entity is None:
+        raise ValueError("Task 11 location query requires an entity")
+
+    visible = tuple(
+        event for event in story.events
+        if isinstance(event, Task11MentionEvent) and event.observed_at < query.observed_at
+    )
+    observations = tuple(MentionObservation(
+        event.event_id, event.surface_mention, event.is_pronoun,
+        event.observed_at, event.source_ref,
+        event.grammatical_gender or (
+            _PRONOUN_GENDER.get(event.surface_mention.casefold())
+            if event.is_pronoun else _NAME_GENDER.get(event.surface_mention.casefold())
+        ),
+        explicit_continuity=event.discourse_marker is not None,
+    ) for event in visible)
+    grounding = ConservativeMentionGrounder.resolve(observations)
+    grounding_diagnostics = tuple({
+        "event_id": row.event_id,
+        "observed_at": row.observed_at,
+        "source_ref": row.source_ref,
+        "grammatical_gender": row.grammatical_gender,
+        "candidate_entity_ids": list(row.candidate_entity_ids),
+        "reason": row.reason,
+    } for row in grounding.unresolved)
+    binding_by_event = {row.event_id: row for row in grounding.bindings}
+    grounded = [
+        event for event in visible
+        if (binding := binding_by_event.get(event.event_id)) is not None
+        and binding.entity_id == query.entity
+    ]
+    state_fingerprint = fingerprint({
+        "story_id": story.story_id,
+        "entity": query.entity,
+        "cutoff": query.observed_at,
+        "observations": [
+            (event.event_id, event.location, event.observed_at, event.source_ref)
+            for event in grounded
+        ],
+        "grounding": [
+            (row.event_id, row.entity_id, row.antecedent_event_id, row.target_kind)
+            for row in grounding.bindings
+        ],
+        "unresolved": [
+            (row.event_id, row.reason, row.candidate_entity_ids)
+            for row in grounding.unresolved
+        ],
+    })
+    if not grounded:
+        return Task11AnswerDecision(
+            Prediction(None, (), True, "entity_has_no_unambiguous_story_binding"),
+            None, state_fingerprint, (), grounding_diagnostics,
+        )
+
+    last_grounded_time = max(event.observed_at for event in grounded)
+    if grounding.has_ambiguous_mention_after(query.entity, last_grounded_time):
+        return Task11AnswerDecision(
+            Prediction(None, (), True,
+                       "ambiguous_entity_mention_after_last_grounded_state"),
+            None, state_fingerprint, tuple(event.event_id for event in grounded),
+            grounding_diagnostics,
+        )
+
+    ledger = ObservedStateLedger()
+    for event in grounded:
+        ledger.append(ObservedStateRecord(
+            story.story_id, query.entity, event.location, event.observed_at,
+            event.event_id, event.source_ref,
+        ))
+    state = ledger.retrieve(story.story_id, query.entity, cutoff=query.observed_at)
+    if state.abstained:
+        return Task11AnswerDecision(
+            Prediction(None, (), True, state.reason), None, state_fingerprint,
+            tuple(event.event_id for event in grounded), grounding_diagnostics,
+        )
+    binding_by_event = {row.event_id: row for row in grounding.bindings}
+    witness_ids = set(state.witness_event_ids)
+    # A pronoun location update needs both the observed movement and its
+    # explicit-name antecedent to make the entity attribution auditable.
+    for event_id in state.witness_event_ids:
+        binding = binding_by_event.get(event_id)
+        while binding is not None and binding.target_kind in {
+            "weak_coreference", "discourse_continuity_coreference",
+        }:
+            antecedent_event_id = binding.antecedent_event_id
+            if antecedent_event_id in witness_ids:
+                break
+            witness_ids.add(antecedent_event_id)
+            binding = binding_by_event.get(antecedent_event_id)
+    source_order = {event.event_id: index for index, event in enumerate(visible)}
+    ordered_witnesses = tuple(sorted(
+        witness_ids, key=lambda event_id: source_order[event_id],
+    ))
+    return Task11AnswerDecision(
+        Prediction(state.value, ordered_witnesses, False),
+        None, state_fingerprint, tuple(event.event_id for event in grounded),
+        grounding_diagnostics,
+    )
+
 
 def evaluate_task11_predictions(stories: list[ExpansionStory],
                                 decisions: dict[str, Task11AnswerDecision],
@@ -211,6 +327,7 @@ def evaluate_task11_predictions(stories: list[ExpansionStory],
     false_witnesses = 0
     predicted_witnesses = 0
     recovery_mismatches = 0
+    unwitnessed_answers = 0
     for query_id in sorted(queries):
         story, query = queries[query_id]
         label = label_by_id[query_id]
@@ -220,6 +337,8 @@ def evaluate_task11_predictions(stories: list[ExpansionStory],
             abstained += 1
         is_correct = not prediction.abstained and prediction.answer == label.answer
         correct += int(is_correct)
+        has_source_witness = bool(prediction.witness_event_ids)
+        unwitnessed_answers += int(not prediction.abstained and not has_source_witness)
 
         event_by_id = {event.event_id: event for event in story.events}
         predicted_lines = []
@@ -244,6 +363,9 @@ def evaluate_task11_predictions(stories: list[ExpansionStory],
             "gold_answer": label.answer,
             "answer_exact_match": is_correct,
             "abstained": prediction.abstained,
+            "unwitnessed_answer": bool(not prediction.abstained and not has_source_witness),
+            "abstention_reason": prediction.reason,
+            "grounding_diagnostics": list(decision.grounding_diagnostics),
             "predicted_witness_lines": sorted(predicted),
             "gold_support_lines": sorted(support),
             "witness_recall": (len(predicted & support) / len(support)) if support else None,
@@ -261,6 +383,7 @@ def evaluate_task11_predictions(stories: list[ExpansionStory],
         "support_witness_recall": true_witnesses / total_support if total_support else None,
         "false_witness_rate": false_witnesses / predicted_witnesses if predicted_witnesses else None,
         "witness_recovery_mismatch_count": recovery_mismatches,
+        "unwitnessed_answer_count": unwitnessed_answers,
         "coreference_edge_metrics": {
             "status": "NOT_INDEPENDENTLY_EVALUABLE",
             "reason": "Official Task 11 answer/support labels do not provide independent antecedent-edge gold annotations.",
