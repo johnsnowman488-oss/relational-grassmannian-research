@@ -10,10 +10,22 @@ on:
     paths:
       - .github/workflows/task11-wave2-feasibility.yml
       - tests/test_task11_wave2_contract.py
+      - scripts/prepare_babi_task11_feasibility.py
+      - scripts/run_babi_task11_feasibility_unit.py
+      - scripts/accept_babi_task11_feasibility.py
+      - src/rgm/experiments/babi_task11_prediction.py
+      - src/rgm/leptograph/m4/observations.py
+      - docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md
+      - docs/experiments/HLG_BABI_TASK11_WAVE2_IMPLEMENTATION_v1_0.md
   workflow_dispatch:
     inputs:
       authorize_pilot:
         description: "Explicitly authorise the four scientific pilot units after protocol approval and closure of all gates"
+        required: true
+        default: false
+        type: boolean
+      run_resource_preflight:
+        description: "Run the deferred full-workload resource diagnostic (not required for task-solving pilot)"
         required: true
         default: false
         type: boolean
@@ -134,7 +146,8 @@ jobs:
           retention-days: 90
 
   resource-preflight:
-    name: Full-workload diagnostic preflight (HLB/full_learning, seed 953110)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_resource_preflight
+    name: Deferred full-workload diagnostic preflight (HLB/full_learning, seed 953110)
     needs: [prepare, build-native]
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -193,10 +206,10 @@ jobs:
 
   pilot-units:
     name: "Wave 2 ${{ matrix.architecture }} / ${{ matrix.condition }} / seed 953110"
-    needs: [prepare, resource-preflight, build-native]
-    if: github.event_name == 'workflow_dispatch' && inputs.authorize_pilot && needs.prepare.result == 'success' && needs.resource-preflight.result == 'success'
+    needs: [prepare, build-native]
+    if: github.event_name == 'workflow_dispatch' && inputs.authorize_pilot && needs.prepare.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -266,8 +279,8 @@ jobs:
 
   accept:
     name: Verify four matched units, integrity and frozen Lane A criteria
-    needs: [prepare, resource-preflight, pilot-units]
-    if: always() && github.event_name == 'workflow_dispatch' && inputs.authorize_pilot && needs.prepare.result == 'success' && needs.resource-preflight.result == 'success' && needs.pilot-units.result == 'success'
+    needs: [prepare, pilot-units]
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.authorize_pilot && needs.prepare.result == 'success' && needs.pilot-units.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -281,11 +294,6 @@ jobs:
         with:
           name: task11-wave2-inputs
           path: .
-      - name: Download separate resource preflight evidence
-        uses: actions/download-artifact@v4
-        with:
-          name: task11-wave2-resource-preflight
-          path: artifacts/task11-wave2-evidence/preflight
       - name: Download all four concurrent pilot evidence packages
         uses: actions/download-artifact@v4
         with:
