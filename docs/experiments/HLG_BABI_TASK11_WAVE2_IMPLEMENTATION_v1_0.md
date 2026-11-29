@@ -129,3 +129,14 @@ now derives this field from the run condition and the acceptance script checks
 it. This correction still requires CI verification. The workflow path filter
 and job timeout/upload buffer remain open. Protocol status remains DRAFT;
 pilot authorization remains false.
+
+
+## 9. Task-solving-first decision — 2026-11-29
+
+The active research priority is now Task 11 solving accuracy, with learned temporal prediction evaluated separately. This follows the integrated capability ledger v1.0, sections 6 and 8.2. The Wave 2 design's Lane A observed-state answer path is the primary task-solving target; Lane B learned temporal prediction remains a separate learning-evidence target.
+
+The former Python-allocation and worker-RSS qualification ceilings, full-unit resource preflight, and one-hour scaling qualification are deferred and are not blockers for the initial task-solving pilot. The intended operational wall-time stop is three hours (10,800 seconds). Resource measurements must still be captured and reported. The Wave 2 preflight memory exceedances remain failures under the former qualification limits and are not relabelled as passes; they are reopened for the later scaling phase.
+
+Task correctness, exact-match and witness thresholds, learning/no-learning identity, read-only validation, prequential prediction provenance, label isolation, independent baselines, source provenance and minimum reproducibility protections remain active. No hidden baseline fallback or evaluator-label access is permitted.
+
+The updated gate policy is specified in Task 11 Architecture Feasibility Protocol v1.0 and the integrated capability ledger. The protocol remains DRAFT pending the remaining task-correctness, learning-provenance, relevant CI and freeze checks. This decision does not authorize the old 120-unit campaign or alter historical Wave 1/Wave 2 results.
