@@ -257,3 +257,8 @@ The repair returns the validated Task 11 Lane C mapping from the integrity helpe
 Regression coverage checks that the validated mapping is returned, carried into the aggregate report and cross-checked across units. The four run #30 unit artifacts remain immutable and are intended inputs for a separate aggregate-only reacceptance. No matrix unit is to be rerun solely to repair this report-scope defect.
 
 All research safeguards remain unchanged: four matched HLA/HLB by learning/no-learning units, frozen source/manifest/partition and native identities, independent Lane C baselines, no evaluator-label access during prediction, exact rollback/restore/replay, unchanged Lane A thresholds, the 10,800-second operational ceiling, and explicit reporting of memory qualification exceedances. This repair does not establish coreference-edge accuracy and does not authorize official-test, confirmatory, 120-unit, or scaling-qualification work.
+
+
+## 13. Aggregate-only reacceptance harness - 2026-11-29
+
+A dedicated aggregate-only workflow, .github/workflows/task11-wave2-reaccept-run-30.yml, retrieves the four immutable pilot artifacts and frozen input manifest from Wave 2 run 46262915395, then executes the corrected aggregate verifier. Its one-shot commit-message guard is distinct from the [wave2-pilot] execution guard. It does not rebuild or execute any HLA/HLB unit and does not open additional data or labels. This permits the run #30 report-scope repair to be verified without repeating the expensive scientific workload. The contract suite also exercises accept() with four synthetic matched units and checks that cross-unit Lane C disagreement is rejected.

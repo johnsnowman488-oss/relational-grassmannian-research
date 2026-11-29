@@ -1,0 +1,48 @@
+name: Task 11 Wave 2 aggregate-only reacceptance of run 30
+on:
+  push:
+    branches:
+      - research/task11-wave2-observed-state-v1
+    paths:
+      - .github/workflows/task11-wave2-reaccept-run-30.yml
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reaccept-preserved-run-30:
+    if: contains(github.event.head_commit.message, '[wave2-reaccept-46262915395]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download frozen manifest from original Wave 2 run
+        uses: actions/download-artifact@v4
+        with:
+          name: task11-wave2-inputs
+          run-id: 46262915395
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts/task11-wave2-evidence/inputs
+      - name: Download the four original immutable pilot unit artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: task11-wave2-unit-*
+          run-id: 46262915395
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts/task11-wave2-evidence/pilots
+      - name: Re-run aggregate integrity and scientific acceptance only
+        run: |
+          python scripts/accept_babi_task11_feasibility.py \
+            --manifest artifacts/task11-wave2-evidence/inputs/artifacts/task11-wave2-plan/task11-wave2-feasibility-manifest.json \
+            --run-root artifacts/task11-wave2-evidence \
+            --output artifacts/task11-wave2-acceptance.json
+      - name: Upload aggregate-only acceptance record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: task11-wave2-run-30-reacceptance
+          path: artifacts/task11-wave2-acceptance.json
+          if-no-files-found: warn
+          retention-days: 90
