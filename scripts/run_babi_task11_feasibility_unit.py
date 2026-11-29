@@ -616,6 +616,7 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
             final_bytes = sum(item.stat().st_size for item in output_root.iterdir() if item.is_file())
             metrics["resource_gate"]["observed"]["artifact_bytes"] = final_bytes
             metrics["resource_gate"]["checks"]["artifact_bytes"] = final_bytes <= ARTIFACT_LIMIT_BYTES
+            metrics["resource_gate"]["active_checks"]["artifact_bytes"] = final_bytes <= ARTIFACT_LIMIT_BYTES
             metrics["resource_gate"]["within_limits"] = all(metrics["resource_gate"]["checks"].values())
             metrics["resource_gate"]["within_active_limits"] = all(metrics["resource_gate"]["active_checks"].values())
             metrics["artifact_bytes"] = final_bytes
