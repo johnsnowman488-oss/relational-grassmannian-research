@@ -156,6 +156,10 @@ def _assert_unit_integrity(unit_dir: Path, metrics: dict, manifest: dict,
                     raise ValueError("prediction references a source event outside validation")
                 if any(event_story[event_id] != row["story_id"] for event_id in event_ids):
                     raise ValueError("prediction used witness/grounding from another story")
+            for diagnostic in row[lane].get("grounding_diagnostics", ()):
+                event_id = diagnostic.get("event_id")
+                if event_id not in event_story or event_story[event_id] != row["story_id"]:
+                    raise ValueError("grounding diagnostic references an event outside its validation story")
     _verify_payload_checksums(unit_dir)
 
     lane_a = metrics.get("lane_a_observed_state")
@@ -176,6 +180,15 @@ def _assert_unit_integrity(unit_dir: Path, metrics: dict, manifest: dict,
             raise ValueError("pilot did not open exactly the 1,000 validation labels after prediction")
         if not isinstance(lane_a, dict) or not isinstance(lane_b, dict):
             raise ValueError("pilot must report separate Lane A and Lane B evaluations")
+        lane_c = metrics.get("lane_c_independent_baselines")
+        if not isinstance(lane_c, dict) or lane_c.get("label_scoring_enabled") is not True:
+            raise ValueError("pilot must preserve the independent Lane C baseline evaluation")
+        task11_baselines = lane_c.get("task_results", {}).get("11", {})
+        if set(task11_baselines) != {"nearest-compatible-antecedent", "recency-only"}:
+            raise ValueError("Lane C must contain both frozen independent Task 11 baselines")
+        if any(row.get("queries") != 1000 or row.get("labels_scored") != 1000
+               for row in task11_baselines.values()):
+            raise ValueError("Lane C baseline population differs from the frozen 1,000-query validation set")
         if lane_a.get("query_count") != 1000 or lane_b.get("query_count") != 1000:
             raise ValueError("Lane A/B validation query counts differ from 1,000")
         if lane_a.get("coreference_edge_metrics", {}).get("status") != "NOT_INDEPENDENTLY_EVALUABLE":
@@ -262,6 +275,7 @@ def accept(manifest_path: Path, run_root: Path, output_path: Path) -> dict:
                 "false_witness_rate": lane_b["false_witness_rate"],
                 "abstention_rate": lane_b["abstention_rate"],
             },
+            "lane_c_independent_baselines": task11_baselines,
             "elapsed_seconds": metrics["elapsed_seconds"],
             "resource_gate": metrics["resource_gate"],
         })

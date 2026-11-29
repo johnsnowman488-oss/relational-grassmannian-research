@@ -30,6 +30,7 @@ class Task11MentionEvent:
     observed_at: int
     source_ref: str
     grammatical_gender: str | None = None
+    discourse_marker: str | None = None
 
 
 @dataclass(frozen=True)
@@ -197,7 +198,7 @@ def parse_task11(path: Path, *, split: str, include_labels: bool = True,
     if selected_label_ids is not None and not include_labels:
         raise ValueError("label_query_ids requires include_labels=True")
     move_pattern = re.compile(
-        r"(?:(?:After that|Afterwards|Following that|Then)\s+)?"
+        r"(?:(?P<continuity>After that|Afterwards|Following that|Then)\s+)?"
         r"(?P<mention>[A-Za-z]+)\s+"
         r"(?:went(?:\s+back)?|moved|travelled|traveled|journeyed)\s+"
         r"to\s+the\s+(?P<location>[A-Za-z]+)\.?",
@@ -235,6 +236,7 @@ def parse_task11(path: Path, *, split: str, include_labels: bool = True,
         state["events"].append(Task11MentionEvent(
             event_id, mention, is_pronoun, location, line_no, source_ref,
             grammatical_gender=_PRONOUN_GENDER.get(mention) if is_pronoun else None,
+            discourse_marker=(match.group("continuity") or "").casefold() or None,
         ))
 
     result = [
@@ -315,13 +317,20 @@ def derive_task11_weak_binding_targets(story: ExpansionStory) -> dict:
             _PRONOUN_GENDER.get(event.surface_mention.casefold())
             if event.is_pronoun else _NAME_GENDER.get(event.surface_mention.casefold())
         ),
+        explicit_continuity=event.discourse_marker is not None,
     ) for event in story.events if isinstance(event, Task11MentionEvent))
     if len(observations) != len(story.events):
         raise TypeError("Task 11 story contains a non-Task-11 event")
     grounding = ConservativeMentionGrounder.resolve(observations)
     targets = tuple(Task11WeakBindingTarget(
         row.event_id, row.antecedent_event_id, row.entity_id, row.source_ref,
-    ) for row in grounding.bindings if row.target_kind == "weak_coreference")
+        rule_id=(
+            "task11.explicit-discourse-continuity.v1"
+            if row.target_kind == "discourse_continuity_coreference"
+            else "task11.unique-gender-anchor.v1"
+        ),
+    ) for row in grounding.bindings
+      if row.target_kind in {"weak_coreference", "discourse_continuity_coreference"})
     abstentions = tuple({
         "mention_event_id": row.event_id,
         "source_ref": row.source_ref,

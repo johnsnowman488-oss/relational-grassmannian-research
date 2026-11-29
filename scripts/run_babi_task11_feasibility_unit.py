@@ -405,6 +405,7 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
                         "reason": observed.prediction.reason,
                         "witness_event_ids": list(observed.prediction.witness_event_ids),
                         "grounding_event_ids": list(observed.grounding_event_ids),
+                        "grounding_diagnostics": list(observed.grounding_diagnostics),
                         "state_fingerprint": observed.model_fingerprint,
                     },
                     "learned_prediction": {
@@ -425,6 +426,7 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
         if validation_updates:
             raise AssertionError("validation changed fit model parameters or HLB learned relations")
 
+        evaluation_baselines = None
         if run_kind == "pilot":
             # The only point at which official answer/support labels are opened:
             # both candidate lanes and every prediction row are now immutable.
@@ -540,6 +542,7 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
             "run_kind": run_kind,
             "lane_a_observed_state": evaluation_observed,
             "lane_b_learned_prediction": evaluation_learned,
+            "lane_c_independent_baselines": evaluation_baselines,
             "lane_b_claim_boundary": (
                 "Separate learned-transition diagnostic; not substituted for Lane A answers."
             ),
@@ -600,6 +603,7 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
             "resource_gate": resource_gate,
             "lane_a_observed_state": evaluation_observed,
             "lane_b_learned_prediction": evaluation_learned,
+            "lane_c_independent_baselines": evaluation_baselines,
             "claim_boundary": manifest["claim_boundary"],
         }
         # The metrics file is self-describing and cannot include its own

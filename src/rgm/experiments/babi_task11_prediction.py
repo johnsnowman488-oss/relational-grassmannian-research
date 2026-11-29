@@ -47,6 +47,7 @@ class Task11AnswerDecision:
     model_context: str | None
     model_fingerprint: str
     grounding_event_ids: tuple[str, ...]
+    grounding_diagnostics: tuple[dict[str, Any], ...] = ()
 
 
 def predict_task11_from_learned_state(
@@ -212,8 +213,17 @@ def predict_task11_from_observed_state(
             _PRONOUN_GENDER.get(event.surface_mention.casefold())
             if event.is_pronoun else _NAME_GENDER.get(event.surface_mention.casefold())
         ),
+        explicit_continuity=event.discourse_marker is not None,
     ) for event in visible)
     grounding = ConservativeMentionGrounder.resolve(observations)
+    grounding_diagnostics = tuple({
+        "event_id": row.event_id,
+        "observed_at": row.observed_at,
+        "source_ref": row.source_ref,
+        "grammatical_gender": row.grammatical_gender,
+        "candidate_entity_ids": list(row.candidate_entity_ids),
+        "reason": row.reason,
+    } for row in grounding.unresolved)
     binding_by_event = {row.event_id: row for row in grounding.bindings}
     grounded = [
         event for event in visible
@@ -240,7 +250,7 @@ def predict_task11_from_observed_state(
     if not grounded:
         return Task11AnswerDecision(
             Prediction(None, (), True, "entity_has_no_unambiguous_story_binding"),
-            None, state_fingerprint, (),
+            None, state_fingerprint, (), grounding_diagnostics,
         )
 
     last_grounded_time = max(event.observed_at for event in grounded)
@@ -249,6 +259,7 @@ def predict_task11_from_observed_state(
             Prediction(None, (), True,
                        "ambiguous_entity_mention_after_last_grounded_state"),
             None, state_fingerprint, tuple(event.event_id for event in grounded),
+            grounding_diagnostics,
         )
 
     ledger = ObservedStateLedger()
@@ -278,6 +289,7 @@ def predict_task11_from_observed_state(
     return Task11AnswerDecision(
         Prediction(state.value, ordered_witnesses, False),
         None, state_fingerprint, tuple(event.event_id for event in grounded),
+        grounding_diagnostics,
     )
 
 
@@ -346,6 +358,8 @@ def evaluate_task11_predictions(stories: list[ExpansionStory],
             "answer_exact_match": is_correct,
             "abstained": prediction.abstained,
             "unwitnessed_answer": bool(not prediction.abstained and not has_source_witness),
+            "abstention_reason": prediction.reason,
+            "grounding_diagnostics": list(decision.grounding_diagnostics),
             "predicted_witness_lines": sorted(predicted),
             "gold_support_lines": sorted(support),
             "witness_recall": (len(predicted & support) / len(support)) if support else None,

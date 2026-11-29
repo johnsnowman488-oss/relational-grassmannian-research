@@ -40,6 +40,7 @@ class MentionObservation:
     observed_at: int | float
     source_ref: str
     grammatical_gender: str | None = None
+    explicit_continuity: bool = False
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,6 @@ class MentionGroundingResult:
             row.observed_at > observed_at
             and row.grammatical_gender == gender
             and entity_id in row.candidate_entity_ids
-            and len(row.candidate_entity_ids) > 1
             for row in self.unresolved
         )
 
@@ -104,6 +104,7 @@ class ConservativeMentionGrounder:
         bindings: list[MentionBinding] = []
         unresolved: list[UnresolvedMention] = []
         genders: dict[str, str] = {}
+        last_subject: tuple[str, str | None, str] | None = None
 
         for row in rows:
             if not isinstance(row, MentionObservation):
@@ -122,6 +123,8 @@ class ConservativeMentionGrounder:
             gender = row.grammatical_gender
             if gender not in {None, "female", "male"}:
                 raise ValueError("unsupported grammatical-gender cue")
+            if not isinstance(row.explicit_continuity, bool):
+                raise TypeError("explicit_continuity must be a boolean source cue")
             surface = row.surface.strip().casefold()
 
             if not row.is_pronoun:
@@ -136,10 +139,27 @@ class ConservativeMentionGrounder:
                         raise ValueError("conflicting gender hints for one named entity")
                     genders[entity_id] = gender
                     anchors.setdefault(gender, []).append((entity_id, row.event_id))
+                last_subject = (entity_id, gender, row.event_id)
                 continue
 
             candidates = anchors.get(gender, []) if gender is not None else []
             candidate_ids = tuple(sorted({entity_id for entity_id, _ in candidates}))
+            if row.explicit_continuity:
+                if last_subject is not None and gender is not None and last_subject[1] == gender:
+                    entity_id, _subject_gender, antecedent_event_id = last_subject
+                    bindings.append(MentionBinding(
+                        row.event_id, entity_id, antecedent_event_id, row.observed_at,
+                        row.source_ref, "discourse_continuity_coreference",
+                    ))
+                    last_subject = (entity_id, gender, row.event_id)
+                else:
+                    unresolved.append(UnresolvedMention(
+                        row.event_id, row.observed_at, row.source_ref, gender,
+                        candidate_ids, "continuity_antecedent_unavailable_or_gender_mismatch",
+                    ))
+                    last_subject = None
+                continue
+
             if len(candidate_ids) == 1:
                 entity_id = candidate_ids[0]
                 antecedent_event_id = next(
@@ -150,12 +170,14 @@ class ConservativeMentionGrounder:
                     row.event_id, entity_id, antecedent_event_id, row.observed_at,
                     row.source_ref, "weak_coreference",
                 ))
+                last_subject = (entity_id, gender, row.event_id)
             else:
                 unresolved.append(UnresolvedMention(
                     row.event_id, row.observed_at, row.source_ref, gender,
                     candidate_ids,
                     "no_compatible_anchor" if not candidate_ids else "ambiguous_gender_candidates",
                 ))
+                last_subject = None
 
         return MentionGroundingResult(
             tuple(bindings), tuple(unresolved), tuple(sorted(genders.items())),

@@ -51,6 +51,23 @@ def test_observed_state_is_independent_of_learned_transition_conflict():
     assert learned.prediction.reason == "learned_transition_conflicts_with_story_evidence"
 
 
+def test_observed_state_uses_source_discourse_marker_to_resolve_same_gender_names():
+    story = ExpansionStory("task11/validation/discourse", 11, (
+        Task11MentionEvent("m1", "Mary", False, "kitchen", 1,
+                           "validation#story=3#line=1", "female"),
+        Task11MentionEvent("m2", "Sandra", False, "garden", 2,
+                           "validation#story=3#line=2", "female"),
+        Task11MentionEvent("m3", "she", True, "office", 3,
+                           "validation#story=3#line=3", "female", "then"),
+    ), ())
+    query = ExpansionQuery("q1", 11, 4, "validation#4", entity="sandra")
+    result = predict_task11_from_observed_state(story, query)
+    assert result.prediction.abstained is False
+    assert result.prediction.answer == "office"
+    assert result.prediction.witness_event_ids == ("m2", "m3")
+    assert result.grounding_diagnostics == ()
+
+
 def test_observed_state_respects_query_cutoff():
     story = _story()
     query = ExpansionQuery("q1", 11, 2, "validation#2", entity="mary")
@@ -101,6 +118,39 @@ def test_common_grounder_resolves_only_unique_prior_compatible_anchor():
         ("m3", "mary", "m1"),
     ]
     assert result.unresolved == ()
+
+
+def test_common_grounder_uses_explicit_continuity_cue_not_generic_recency():
+    from rgm.leptograph.m4.observations import (
+        ConservativeMentionGrounder, MentionObservation,
+    )
+    result = ConservativeMentionGrounder.resolve((
+        MentionObservation("m1", "Mary", False, 1, "s#line=1", "female"),
+        MentionObservation("m2", "Sandra", False, 2, "s#line=2", "female"),
+        MentionObservation("m3", "she", True, 3, "s#line=3", "female", True),
+    ))
+    assert [(row.event_id, row.entity_id, row.antecedent_event_id, row.target_kind)
+            for row in result.bindings] == [
+        ("m1", "mary", "m1", "observed_name_anchor"),
+        ("m2", "sandra", "m2", "observed_name_anchor"),
+        ("m3", "sandra", "m2", "discourse_continuity_coreference"),
+    ]
+    assert result.unresolved == ()
+
+
+def test_common_grounder_does_not_override_gender_mismatch_with_old_candidate():
+    from rgm.leptograph.m4.observations import (
+        ConservativeMentionGrounder, MentionObservation,
+    )
+    result = ConservativeMentionGrounder.resolve((
+        MentionObservation("m1", "Mary", False, 1, "s#line=1", "female"),
+        MentionObservation("m2", "John", False, 2, "s#line=2", "male"),
+        MentionObservation("m3", "she", True, 3, "s#line=3", "female", True),
+    ))
+    assert len(result.bindings) == 2
+    assert result.unresolved[0].reason == "continuity_antecedent_unavailable_or_gender_mismatch"
+    assert result.unresolved[0].candidate_entity_ids == ("mary",)
+    assert result.has_ambiguous_mention_after("mary", 1)
 
 
 def test_common_grounder_quarantines_ambiguous_pronoun_without_recency_tiebreak():
