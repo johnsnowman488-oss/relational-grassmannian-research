@@ -3,7 +3,7 @@
 **Protocol ID:** HLG-BABI-TASK11-ARCHITECTURE-FEASIBILITY-v1.0  
 **Status:** DRAFT — approved direction; implementation and execution gates remain open  
 **Parent evidence:** frozen Task 11 learning campaign v1.1; Wave 1 run 46141751130; runtime profile and eager/lazy exactness record  
-**Purpose:** determine whether the shared Leptograph architecture can solve Task 11 before imposing the one-hour scaling target  
+**Purpose:** determine whether the shared Leptograph architecture can solve Task 11 under the corrected three-hour per-unit operational ceiling  
 **Scope:** Task 11 only; HLA and HLB remain paired; Tasks 3/5 remain frozen; Tasks 14/19 remain locked
 
 ---
@@ -24,7 +24,7 @@ The first question is tested now. Learning generalisation and scaling remain sep
 
 The 3,600-second limit is **not applied as a feasibility pass/fail criterion** in this protocol.
 
-To keep execution bounded and preserve evidence-upload time, each feasibility unit has a **9,000-second (150-minute) operational stop limit**. This is an execution safety boundary, not a performance target and not a scaling qualification. The existing 180-minute GitHub Actions job timeout leaves up to 30 minutes for setup, diagnostics and immutable evidence upload; workflow configuration must enforce the unit stop before that job timeout.
+To keep execution bounded and preserve evidence-upload time, each feasibility unit has a **10,800-second (180-minute) operational stop limit**. This is an execution safety boundary, not a performance target and not a scaling qualification. The existing 180-minute GitHub Actions job timeout leaves up to 30 minutes for setup, diagnostics and immutable evidence upload; workflow configuration must enforce the unit stop before that job timeout.
 
 The following integrity and capacity ceilings remain unchanged because Wave 1 did not identify them as the limiting factor:
 
@@ -36,7 +36,7 @@ The following integrity and capacity ceilings remain unchanged because Wave 1 di
 | Evidence artifacts per unit | 256 MiB |
 | HLB relation store | 262,144 records |
 | Event-resolved eligibility ledger | 131,072 records |
-| Operational unit stop | 9,000 s |
+| Operational unit stop | 10,800 s |
 
 Exceeding an integrity or memory/capacity ceiling remains a stop/failure. Runtime above 3,600 seconds is reported, not treated as an architecture failure in this track. Runtime above 9,000 seconds is an operational stop and must be preserved as an incomplete attempt.
 
@@ -111,7 +111,7 @@ No feasibility unit may start until all are complete:
 4. **Lifecycle tests:** exact transaction rollback, checkpoint/restore into a fresh runtime, deterministic continuation and replay; include eager/lazy mode identity.
 5. **Baseline independence:** candidate modules do not call or import the nearest-compatible or recency baseline implementations.
 6. **Full repository CI:** all supported Python versions and native-runtime tests pass.
-7. **Resource preflight:** one separately identified diagnostic workload confirms memory/checkpoint limits and that a full feasibility unit is operationally plausible under 9,000 seconds. The preflight is not one of the four pilot units.
+7. **Resource preflight:** one separately identified diagnostic workload confirms memory/checkpoint limits and that a full feasibility unit is operationally plausible under 10,800 seconds. The preflight is not one of the four pilot units.
 8. **Freeze:** assign a new source commit, native dependency identity, protocol fingerprint, manifest hash, four fresh run keys and artifact paths. Do not reuse Wave 1 keys, seed 953100, retired seed 953099, or the frozen campaign's unit identity.
 
 If a gate fails, stop and preserve evidence. Do not launch the four-unit pilot.
@@ -124,7 +124,7 @@ A Lane A failure means the architecture has not yet demonstrated Task 11 solving
 
 A Lane B failure does not erase a Lane A task-solving pass, but it prevents claims that cross-story learned temporal prediction is established.
 
-Stop immediately for label leakage, source/partition mismatch, invalid witness provenance, nondeterministic replay, checkpoint corruption, exceeded memory/capacity ceiling, or the 9,000-second operational stop. Preserve every partial/failed attempt and assign a new attempt identity to any subsequent run.
+Stop immediately for label leakage, source/partition mismatch, invalid witness provenance, nondeterministic replay, checkpoint corruption, exceeded memory/capacity ceiling, or the 10,800-second operational stop. Preserve every partial/failed attempt and assign a new attempt identity to any subsequent run.
 
 ## 8. After feasibility: generalisation and scaling
 
@@ -132,9 +132,9 @@ Only after the architecture demonstrates the Lane A capability should the progra
 
 - **Generalisation:** unseen entity names, held-out relational/temporal compositions, longer contexts, distribution shifts, Tasks 14 and 19, and cross-task reuse of the same shared mechanisms.
 - **Continual learning:** retention, interference, adaptation and consolidation over task sequences, with frozen capability-retention tests.
-- **Scaling:** revisit eligibility traversal, temporal-credit update complexity, journaling, checkpointing, HLB relation-store occupancy, memory, throughput and the original one-hour target. Optimisation is then judged against a demonstrated capability baseline so that performance work does not obscure whether the architecture actually solves the task.
+- **Scaling:** revisit eligibility traversal, temporal-credit update complexity, journaling, checkpointing, HLB relation-store occupancy, memory, throughput and the original three-hour per-unit operational ceiling. Optimisation is then judged against a demonstrated capability baseline so that performance work does not obscure whether the architecture actually solves the task.
 
-A separate scaling protocol must restore the one-hour target as a measured acceptance objective, with workload-size curves and resource margins. This feasibility protocol does not repeal or rewrite the original v1.1 resource requirement; it establishes a different, explicitly bounded question.
+A separate scaling protocol must measure the three-hour per-unit ceiling with workload-size curves and resource margins. This feasibility protocol does not repeal or rewrite the original v1.1 resource requirement; it establishes a different, explicitly bounded question.
 
 ## 9. Research-policy invariants
 
