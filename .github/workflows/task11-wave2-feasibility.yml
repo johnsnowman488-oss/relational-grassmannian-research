@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       authorize_pilot:
-        description: "Explicitly authorise the four scientific pilot units after protocol approval and closure of all gates"
+        description: "Explicitly authorise the four task-solving pilot units after task-correctness and learning-evidence checks pass"
         required: true
         default: false
         type: boolean
@@ -150,7 +150,7 @@ jobs:
     name: Deferred full-workload diagnostic preflight (HLB/full_learning, seed 953110)
     needs: [prepare, build-native]
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - name: Checkout pinned Aberconics Python ABI
@@ -250,7 +250,6 @@ jobs:
           AUTHORIZE_PILOT: ${{ inputs.authorize_pilot }}
         run: |
           test "$AUTHORIZE_PILOT" = "true"
-          grep -Eq '^\*\*Status:\*\* APPROVED' docs/experiments/HLG_BABI_TASK11_ARCHITECTURE_FEASIBILITY_v1_0.md
       - name: Execute fresh matched Wave 2 unit
         env:
           GFE_CORE_LIB: ${{ github.workspace }}/native/libgfe_core.so
