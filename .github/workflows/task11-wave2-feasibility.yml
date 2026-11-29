@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - research/task11-wave2-observed-state-v1
+      - research/task11-wave2-audit-corrections
     paths:
       - .github/workflows/task11-wave2-feasibility.yml
       - tests/test_task11_wave2_contract.py
