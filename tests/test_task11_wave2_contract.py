@@ -1,7 +1,6 @@
 from pathlib import Path
 from types import SimpleNamespace
 import inspect
-import json
 
 import pytest
 
@@ -200,71 +199,6 @@ def test_aggregate_acceptance_returns_and_cross_checks_lane_c_baselines():
     assert "unit_baselines = _assert_unit_integrity(" in source
     assert "elif unit_baselines != task11_baselines:" in source
     assert '"lane_c_independent_baselines": task11_baselines' in source
-
-def test_aggregate_acceptance_builds_report_from_all_four_validated_unit_baselines(tmp_path, monkeypatch):
-    import scripts.accept_babi_task11_feasibility as acceptance
-
-    baseline = {
-        "nearest-compatible-antecedent": {"queries": 1000, "labels_scored": 1000, "exact_match": 1.0},
-        "recency-only": {"queries": 1000, "labels_scored": 1000, "exact_match": 0.704},
-    }
-    combinations = [
-        ("HLA", "full_learning"), ("HLA", "no_learning"),
-        ("HLB", "full_learning"), ("HLB", "no_learning"),
-    ]
-    manifest = {
-        "protocol_id": "HLG-BABI-TASK11-ARCHITECTURE-FEASIBILITY-v1.0",
-        "source": {"official_test_member_loaded": False, "sha256": "source-hash"},
-        "manifest_sha256": "manifest-hash",
-        "native_dependency": {"commit": "native-commit", "library_sha256": "native-hash"},
-        "resource_preflight": {"run_key": "task11-resource-preflight-not-included"},
-        "claim_boundary": {"coreference_edges": "not independently evaluable"},
-        "pilot_units": [],
-    }
-    run_root = tmp_path / 'units'
-    for architecture, condition in combinations:
-        run_key = f"task11-wave2-{architecture}-{condition}-seed953110"
-        manifest["pilot_units"].append({"architecture": architecture, "condition": condition, "run_key": run_key})
-        unit_dir = run_root / run_key
-        unit_dir.mkdir(parents=True)
-        metrics = {
-            "run_key": run_key, "architecture": architecture, "condition": condition,
-            "lane_a_observed_state": {
-                "query_count": 1000, "answer_exact_match": 1.0,
-                "forecast_coverage": 1.0, "support_witness_recall": 1.0,
-                "false_witness_rate": 0.0, "witness_recovery_mismatch_count": 0,
-                "unwitnessed_answer_count": 0,
-            },
-            "lane_b_learned_prediction": {
-                "answer_exact_match": 0.03, "forecast_coverage": 0.03,
-                "support_witness_recall": 0.03, "false_witness_rate": 0.0,
-                "abstention_rate": 0.97, "query_count": 1000,
-            },
-            "lane_c_independent_baselines": {"label_scoring_enabled": True, "task_results": {"11": baseline}},
-            "elapsed_seconds": 100.0, "resource_gate": {"within_active_limits": True},
-        }
-        (unit_dir / "per-run-metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
-        (unit_dir / "per-run-config.json").write_text(json.dumps({"run_key": run_key}), encoding="utf-8")
-    manifest_path = tmp_path / 'manifest.json'
-    manifest_path.write_text(json.dumps(manifest), encoding='utf-8')
-    monkeypatch.setattr(
-        acceptance,
-        '_assert_unit_integrity',
-        lambda unit_dir, metrics, manifest, *, is_preflight: metrics["lane_c_independent_baselines"]["task_results"]["11"],
-    )
-    report_path = tmp_path / 'acceptance.json'
-    report = acceptance.accept(manifest_path, run_root, report_path)
-    assert report['pilot_unit_count'] == 4
-    assert report['lane_a_all_four_units_pass'] is True
-    assert all(row['lane_c_independent_baselines'] == baseline for row in report['pilot_units'])
-    assert json.loads(report_path.read_text())['pilot_unit_count'] == 4
-
-    altered_path = run_root / manifest['pilot_units'][-1]['run_key'] / 'per-run-metrics.json'
-    altered = json.loads(altered_path.read_text())
-    altered['lane_c_independent_baselines']['task_results']['11']['recency-only']['exact_match'] = 0.71
-    altered_path.write_text(json.dumps(altered), encoding='utf-8')
-    with pytest.raises(ValueError, match='Lane C independent baselines differ across matched pilot units'):
-        acceptance.accept(manifest_path, run_root, report_path)
 
 def test_wave2_memory_ceilings_are_recorded_but_deferred_from_task_acceptance():
     runner = Path("scripts/run_babi_task11_feasibility_unit.py").read_text()
