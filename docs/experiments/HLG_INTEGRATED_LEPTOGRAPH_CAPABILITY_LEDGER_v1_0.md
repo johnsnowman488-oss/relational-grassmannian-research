@@ -49,7 +49,7 @@ The initial register deliberately separates concepts that are often collapsed in
 | C09 | Current-evidence readout and replay | HLA | Task-validated in prior H1 replay conditions | Broader data/noise/generalisation conditions |
 | C10 | Adaptation, consolidation and retention | Shared learning lifecycle | Proposed / partially implemented | Multi-task sequence, retention and interference evidence |
 | C11 | Integrity, rollback, checkpoint/restore and determinism | Shared runtime lifecycle | Implemented in bounded H0/H1 paths | Lazy temporal-credit path full exactness and runtime requalification |
-| C12 | Resource scaling and execution efficiency | Runtime/profiling layer | Diagnostic profiling only | Full-unit requalification under the unchanged 3,600 s ceiling |
+| C12 | Resource scaling and execution efficiency | Runtime/profiling layer | Diagnostic profiling only; full scaling qualification deferred | Reopen memory/RSS ceilings, workload-size curves and the later one-hour scaling objective after Task 11 task-solving evidence |
 | C13 | Task adapters and unseen-task generalisation | Adapter boundary + common representation | Proposed | Demonstrate reuse without task-specific solver logic |
 
 **Promotion discipline:** C08 and C09 retain the narrow H1 evidence boundary. Their earlier task validation does not imply cross-task, continual or confirmed status. C12 is not task-validated: a bounded diagnostic profile is not a full-unit resource qualification.
