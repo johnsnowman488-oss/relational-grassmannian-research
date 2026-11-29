@@ -272,7 +272,7 @@ def predict_task11_from_observed_state(
     if state.abstained:
         return Task11AnswerDecision(
             Prediction(None, (), True, state.reason), None, state_fingerprint,
-            tuple(event.event_id for event in grounded),
+            tuple(event.event_id for event in grounded), grounding_diagnostics,
         )
     binding_by_event = {row.event_id: row for row in grounding.bindings}
     witness_ids = set(state.witness_event_ids)
@@ -280,8 +280,14 @@ def predict_task11_from_observed_state(
     # explicit-name antecedent to make the entity attribution auditable.
     for event_id in state.witness_event_ids:
         binding = binding_by_event.get(event_id)
-        if binding is not None and binding.target_kind == "weak_coreference":
-            witness_ids.add(binding.antecedent_event_id)
+        while binding is not None and binding.target_kind in {
+            "weak_coreference", "discourse_continuity_coreference",
+        }:
+            antecedent_event_id = binding.antecedent_event_id
+            if antecedent_event_id in witness_ids:
+                break
+            witness_ids.add(antecedent_event_id)
+            binding = binding_by_event.get(antecedent_event_id)
     source_order = {event.event_id: index for index, event in enumerate(visible)}
     ordered_witnesses = tuple(sorted(
         witness_ids, key=lambda event_id: source_order[event_id],

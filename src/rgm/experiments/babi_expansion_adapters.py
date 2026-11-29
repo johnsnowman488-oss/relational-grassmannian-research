@@ -304,9 +304,9 @@ def task11_confirmatory_input_to_story(record: dict) -> ExpansionStory:
 def derive_task11_weak_binding_targets(story: ExpansionStory) -> dict:
     """Derive prior-only weak targets through the shared L0 mention grounder.
 
-    The adapter maps parsed mentions and lexical gender cues into the common
-    architecture contract. The common grounder, not this task adapter, applies
-    the unique-compatible-prior-candidate rule.
+    The adapter maps parsed mentions, lexical gender cues and explicit source
+    continuity markers into the common architecture contract. The common
+    grounder, not this task adapter, applies the prior-only binding rules.
     """
     if story.task_id != 11:
         raise ValueError("Task 11 weak supervision received another task's story")
@@ -341,7 +341,7 @@ def derive_task11_weak_binding_targets(story: ExpansionStory) -> dict:
     return {
         "schema": "HLG-BABI-TASK11-WEAK-SUPERVISION-v1",
         "story_id": story.story_id,
-        "rule_id": "task11.unique-gender-anchor.v1",
+        "rule_id": "task11.prior-only-explicit-continuity.v2",
         "targets": targets,
         "abstentions": abstentions,
         "not_gold_labels": True,

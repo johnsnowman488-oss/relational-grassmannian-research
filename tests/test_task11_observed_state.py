@@ -100,6 +100,9 @@ def test_observed_state_abstains_on_later_ambiguous_pronoun():
     result = predict_task11_from_observed_state(story, query)
     assert result.prediction.abstained is True
     assert result.prediction.reason == "ambiguous_entity_mention_after_last_grounded_state"
+    assert result.grounding_diagnostics
+    assert result.grounding_diagnostics[0]["reason"] == "ambiguous_gender_candidates"
+    assert result.grounding_diagnostics[0]["candidate_entity_ids"] == ["mary", "sandra"]
 
 
 def test_common_grounder_resolves_only_unique_prior_compatible_anchor():

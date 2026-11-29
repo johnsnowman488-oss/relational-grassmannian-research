@@ -449,7 +449,7 @@ def run_unit(source_root: Path, manifest_path: Path, protocol_path: Path,
             baseline_report = evaluate_baselines(
                 validation, validation_labels, evaluate_labels=True,
             )
-            evaluation_baselines = baseline_report["task_results"]["11"]
+            evaluation_baselines = baseline_report
 
         elapsed = time.perf_counter() - started
         _, python_peak = tracemalloc.get_traced_memory()

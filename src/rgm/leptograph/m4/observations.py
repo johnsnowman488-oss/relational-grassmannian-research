@@ -91,8 +91,10 @@ class ConservativeMentionGrounder:
     """Resolve only explicit names and uniquely compatible prior pronouns.
 
     The grounder never uses labels, future mentions, learned predictions,
-    recency as a tie-break, or a cross-story memory. An unresolved or ambiguous
-    pronoun remains unresolved rather than mutating source evidence.
+    generic recency as a tie-break, or cross-story memory. A pronoun may follow
+    the immediately preceding subject only when an explicit source continuity
+    cue is present and its grammatical gender matches. Otherwise ambiguity is
+    preserved rather than mutating source evidence.
     """
 
     @staticmethod
